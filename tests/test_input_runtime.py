@@ -9,12 +9,14 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 from tests.test_standalone import APP
 from modules.main_pages.packet_capture.openwrt.signal_setup_forms import PasswordInput,text_input
-from scripts.qt_runtime_contract import require_qt_runtime
+from scripts.qt_runtime_contract import accepted_qt_versions, require_qt_runtime
 
 
 class InputRuntimeTests(unittest.TestCase):
     def test_dependency_runtime_pin_is_enforced_for_packaging(self):
-        self.assertEqual(require_qt_runtime(),dict(pyside='6.3.2',qt='6.3.2'))
+        runtime = require_qt_runtime()
+        self.assertEqual(runtime['pyside'], runtime['qt'])
+        self.assertIn(runtime['pyside'], accepted_qt_versions())
         with patch('PySide6.__version__','6.3.0'):
             with self.assertRaises(RuntimeError):require_qt_runtime()
         with patch('PySide6.QtCore.qVersion',return_value='6.3.0'):

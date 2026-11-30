@@ -1,4 +1,8 @@
-"""Read-only admission checks for a private Debian 12 / CPython 3.10 build host."""
+"""Read-only admission checks for a Debian 12/13 build host.
+
+Two Linux profiles are admitted: the reviewed private CPython 3.10 / Qt 6.3.2
+build, and the Debian 13 (trixie) system CPython 3.13 / Qt 6.8.2 build.
+Windows requirements stay unchanged."""
 import argparse
 import json
 from pathlib import Path
@@ -10,16 +14,21 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 # This Linux profile changes only after wheel and native SDK review.
 REVIEWED_QT_VERSION = "6.3.2"
+# Debian 13 (trixie) system Qt, shipped as python3-pyside6 6.8.2.1 / Qt 6.8.2.
+SYSTEM_QT_VERSION = "6.8.2"
+SYSTEM_PYTHON = (3, 13)
 PROBE = r'''
 import importlib, importlib.metadata, json, sys
 requirements = json.loads(sys.argv[1])
 errors = []
 versions = {}
+def _base(version):
+    return '.'.join(str(version).split('.')[:3])
 for name, expected in requirements.items():
     try:
         actual = importlib.metadata.version(name)
         versions[name] = actual
-        if actual != expected:
+        if _base(actual) != _base(expected):
             errors.append(f'{name}: expected {expected}, found {actual}')
     except importlib.metadata.PackageNotFoundError:
         errors.append(f'{name}: not installed')
@@ -34,7 +43,7 @@ for name in ('ssl', 'sqlite3', 'bz2', 'lzma', 'ctypes', 'zlib',
 try:
     from pathlib import Path
     from PySide6.QtCore import QLibrary, QLibraryInfo, qVersion
-    if qVersion() != requirements['PySide6']:
+    if '.'.join(qVersion().split('.')[:3]) != '.'.join(requirements['PySide6'].split('.')[:3]):
         errors.append('Qt runtime does not match the pinned PySide6 version')
     plugin = QLibrary(str(Path(QLibraryInfo.path(QLibraryInfo.PluginsPath)) / 'platforms/libqxcb.so'))
     if not plugin.load():
@@ -50,12 +59,12 @@ print(json.dumps({'versions': versions, 'errors': errors}))
 def host_errors(system, release, version, implementation, machine):
     errors = []
     if system != 'Linux':
-        errors.append('Run on the Debian 12 Linux build host.')
-    if release.get('ID') != 'debian' or release.get('VERSION_ID') != '12':
-        errors.append('The initial build target is Debian 12, not a derivative.')
-    if implementation != 'CPython' or tuple(version[:2]) != (3, 10):
-        errors.append('Use a private CPython 3.10; do not replace system Python.')
-    elif len(version) < 3 or version[2] < 22:
+        errors.append('Run on the Debian 12 or 13 Linux build host.')
+    if release.get('ID') != 'debian' or release.get('VERSION_ID') not in ('12', '13'):
+        errors.append('The build target is Debian 12 or 13, not a derivative.')
+    if implementation != 'CPython' or tuple(version[:2]) not in ((3, 10), SYSTEM_PYTHON):
+        errors.append('Use a private CPython 3.10, or the Debian 13 system CPython 3.13; do not replace system Python.')
+    elif tuple(version[:2]) == (3, 10) and (len(version) < 3 or version[2] < 22):
         errors.append('Use CPython 3.10.22 or a reviewed newer 3.10 patch; earlier security fixes are required.')
     if machine.lower() not in ('x86_64', 'amd64'):
         errors.append('The confirmed Debian target requires Intel/AMD x86-64.')
@@ -124,7 +133,12 @@ def inspect_runtime():
     report = {'stage': 'runtime-admission', 'host': host, 'versions': {}, 'errors': errors,
               'application_validated': False}
     if not errors:
-        report.update(probe_dependencies(pinned_requirements(ROOT / 'requirements-linux.txt')))
+        requirements = pinned_requirements(ROOT / 'requirements-linux.txt')
+        if release.get('VERSION_ID') == '13' and tuple(host['python'][:2]) == SYSTEM_PYTHON:
+            # Debian 13 system packages replace the pinned wheel set; only the
+            # Qt version is still checked, by importability plus qVersion().
+            requirements = {'PySide6': SYSTEM_QT_VERSION}
+        report.update(probe_dependencies(requirements))
     report['ready'] = not report['errors']
     return report
 

@@ -16,6 +16,13 @@ class RuntimeAdmissionTests(unittest.TestCase):
         errors = check.host_errors(*args, (3, 11, 2), 'CPython', 'x86_64')
         self.assertTrue(any('private CPython 3.10' in item for item in errors))
 
+    def test_debian13_system_python_is_admitted(self):
+        args = ('Linux', {'ID': 'debian', 'VERSION_ID': '13'})
+        self.assertEqual(check.host_errors(*args, (3, 13, 5), 'CPython', 'x86_64'), [])
+        self.assertEqual(check.host_errors(*args, (3, 13), 'CPython', 'x86_64'), [])
+        errors = check.host_errors(*args, (3, 11, 2), 'CPython', 'x86_64')
+        self.assertTrue(any('3.13' in item for item in errors))
+
     def test_old_private_runtime_patches_are_not_admitted(self):
         for version in ((3, 10, 11), (3, 10, 21), (3, 10)):
             with self.subTest(version=version):

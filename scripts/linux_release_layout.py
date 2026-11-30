@@ -139,7 +139,7 @@ def verify_files(package, version, *, entries=None):
     mapping = {row['path']: row for row in entries}
     if any(name not in mapping or mapping[name]['kind'] != 'file' for name in required):
         raise ValueError('A required Linux release resource is missing')
-    if not any(name.startswith('resources/libpython3.10.so') and row['kind'] == 'file'
+    if not any(name.startswith(('resources/libpython3.10.so', 'resources/libpython3.13.so')) and row['kind'] == 'file'
                for name, row in mapping.items()):
         raise ValueError('The private Python shared runtime is missing')
     with (package / 'LuXiaoGuan').open('rb') as source: header = source.read(20)

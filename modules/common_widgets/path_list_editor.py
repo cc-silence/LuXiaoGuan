@@ -187,7 +187,7 @@ class PathListEditor(QFrame):
         self.append_paths(files)
 
     def _add_files_with_target(self):
-        """选择源文件后，用文件夹选择器指定目标路径，追加为 "源 => 目标" 格式。
+        r"""选择源文件后，用文件夹选择器指定目标路径，追加为 "源 => 目标" 格式。
 
         目标路径保存时自动转为可移植路径（如 {USER_HOME}\Desktop），
         跨用户迁移时仍能指向正确位置。

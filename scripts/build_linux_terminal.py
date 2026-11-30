@@ -1,4 +1,4 @@
-"""Build the existing terminal bridge on Debian 12 without replacing a usable binary on failure."""
+"""Build the existing terminal bridge on Debian 12/13 without replacing a usable binary on failure."""
 import argparse
 import hashlib
 import json
@@ -25,10 +25,8 @@ def admit_host():
         raise ValueError("; ".join(errors))
     pinned_requirements(ROOT / 'requirements-linux.txt')
     from scripts.qt_runtime_contract import require_qt_runtime
-    require_qt_runtime()
-    from PySide6.QtCore import qVersion
-    if qVersion() != QT_VERSION:
-        raise ValueError("The terminal compiler must match the active PySide6 Qt version")
+    runtime = require_qt_runtime()
+    return runtime['qt']
 
 
 def source_inputs(source):
@@ -49,23 +47,27 @@ from scripts.linux_build_process import run_build
 
 
 def build_linux_terminal(qt_prefix, *, root=ROOT):
-    admit_host()  # No build directories or output mutations on a wrong host.
+    qt_version = admit_host()  # No build directories or output mutations on a wrong host.
+    if not isinstance(qt_version, str):
+        qt_version = QT_VERSION
     root = Path(root).resolve()
     source = root / "native/router_terminal"
     qt_prefix = Path(qt_prefix).resolve()
-    if not (qt_prefix / "lib/cmake/Qt6/Qt6Config.cmake").is_file():
-        raise ValueError("Provide a separate Qt " + QT_VERSION + " development SDK, not Debian's different Qt version")
+    sdk_candidates = (qt_prefix / "lib/cmake/Qt6/Qt6Config.cmake",
+                      qt_prefix / "lib/x86_64-linux-gnu/cmake/Qt6/Qt6Config.cmake")
+    if not any(candidate.is_file() for candidate in sdk_candidates):
+        raise ValueError("Provide a Qt " + qt_version + " development SDK (on Debian 13 the system Qt under /usr qualifies)")
     inputs = source_inputs(source)
     stage = root / "build/native-terminal-linux" / uuid.uuid4().hex
     for path in (source, stage, root / "bin/router_terminal/libroutermanager_terminal.so"):
         if not path.resolve().is_relative_to(root) or any(parent.is_symlink() for parent in (path, *path.parents) if parent.is_relative_to(root)):
             raise ValueError("Terminal build paths must remain inside the project without links")
     stage.mkdir(parents=True)
-    report = dict(status="building", platform="linux-x64", qt_version=QT_VERSION,
+    report = dict(status="building", platform="linux-x64", qt_version=qt_version,
                   source_sha256=inputs, native_smoke_passed=False)
     try:
         run_build(["cmake", "-S", str(source), "-B", str(stage),
-                   "-DCMAKE_BUILD_TYPE=Release", "-DROUTERMANAGER_QT_VERSION=" + QT_VERSION,
+                   "-DCMAKE_BUILD_TYPE=Release", "-DROUTERMANAGER_QT_VERSION=" + qt_version,
                    "-DCMAKE_PREFIX_PATH=" + str(qt_prefix)],
                   stage, "configure", 120)
         run_build(["cmake", "--build", str(stage), "--config", "Release", "--parallel", "2"],

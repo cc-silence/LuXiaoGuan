@@ -14,9 +14,9 @@ NATIVE_MODULES=('tests.test_linux_transaction','tests.test_linux_update_files',
 
 def unavailable_reason(root=None):
     if not getattr(sys,'frozen',False):return 'Linux automatic updates require the packaged application.'
-    if platform.system()!='Linux' or platform.freedesktop_os_release().get('ID')!='debian' or platform.freedesktop_os_release().get('VERSION_ID')!='12':
-        return 'Linux updates require the Debian 12 runtime.'
-    if tuple(sys.version_info[:3])<(3,10,22) or tuple(sys.version_info[:2])!=(3,10) or not hasattr(os,'pidfd_open'):
+    if platform.system()!='Linux' or platform.freedesktop_os_release().get('ID')!='debian' or platform.freedesktop_os_release().get('VERSION_ID') not in ('12','13'):
+        return 'Linux updates require the Debian 12 or 13 runtime.'
+    if tuple(sys.version_info[:2]) not in ((3,10),(3,13)) or (tuple(sys.version_info[:2])==(3,10) and tuple(sys.version_info[:3])<(3,10,22)) or not hasattr(os,'pidfd_open'):
         return 'Linux update runtime prerequisites are unavailable.'
     root=Path(root or Path(sys.executable).parent).absolute();path=root/ADMISSION
     try:

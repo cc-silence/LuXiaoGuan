@@ -15,7 +15,7 @@ def verify_archive(archive,version):
         raw=zipped.read(info);catalog=json.loads(raw);entries=catalog_files(catalog)
         if catalog['version']!=version:raise ValueError('Linux archive version differs')
         required = REQUIRED_RUNTIME_FILES | {ADMISSION, 'resources/app-update-channel.json'}
-        if not required.issubset(entries) or not any(n.startswith('resources/libpython3.10.so') for n in entries):
+        if not required.issubset(entries) or not any(n.startswith('resources/libpython3.10.so') or n.startswith('resources/libpython3.13.so') for n in entries):
             raise ValueError('Required Linux runtime resource is missing')
         for name in required:
             if entries[name]['kind']!='file':raise ValueError('Required Linux resource must be a file')

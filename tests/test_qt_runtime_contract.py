@@ -3,14 +3,27 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+import sys
 import PySide6
 from scripts import qt_runtime_contract as contract, linux_runtime_check as linux
 from scripts import build_linux_terminal as terminal
 
 
 class QtRuntimeContractTests(unittest.TestCase):
-    def test_real_test_interpreter_matches_current_pin(self):
-        self.assertEqual(contract.require_qt_runtime(), dict(pyside='6.3.2', qt='6.3.2'))
+    def test_real_test_interpreter_matches_a_reviewed_pin(self):
+        runtime = contract.require_qt_runtime()
+        self.assertEqual(runtime['pyside'], runtime['qt'])
+        self.assertIn(runtime['pyside'], contract.accepted_qt_versions())
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Debian 13 system Qt is Linux-only')
+    def test_debian13_system_qt_is_accepted(self):
+        with patch.object(PySide6, '__version__', '6.8.2'), patch('PySide6.QtCore.qVersion', return_value='6.8.2'):
+            self.assertEqual(contract.require_qt_runtime(), dict(pyside='6.8.2', qt='6.8.2'))
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Debian 13 system Qt is Linux-only')
+    def test_debian_system_package_version_is_normalised(self):
+        with patch.object(PySide6, '__version__', '6.8.2.1'), patch('PySide6.QtCore.qVersion', return_value='6.8.2'):
+            self.assertEqual(contract.require_qt_runtime(), dict(pyside='6.8.2', qt='6.8.2'))
 
     def test_binding_and_loaded_qt_must_both_match(self):
         for pyside, qt in [('6.3.0', '6.3.2'), ('6.3.2', '6.3.0')]:

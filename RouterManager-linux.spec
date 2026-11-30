@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""Debian 12 onedir candidate; never collect a Windows updater or local config."""
+"""Debian 12/13 onedir candidate; never collect a Windows updater or local config."""
 import sys
 from pathlib import Path
 ROOT=Path(SPECPATH)
