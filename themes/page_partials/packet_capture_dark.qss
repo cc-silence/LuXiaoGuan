@@ -98,7 +98,10 @@ QWidget#openwrtSignalPage QPushButton#downloadActionButton[needsDependencyInstal
 QWidget#openwrtSignalPage QPushButton#downloadActionButton[needsDependencyInstall="true"]:hover, QWidget#routerCommonSettingsPage QPushButton#downloadActionButton[needsDependencyInstall="true"]:hover { background: #244331; border-color: #3f9c63; }
 QFrame#captureDependencyRow { background: transparent; }
 /* 路由器信号管理列表：分组标题、空提示和单行卡片。 */
-QLabel#captureSignalSectionTitle { color: #f4f6f8; font: __BODY_PT__pt "__FONT_FAMILY__"; padding-top: 8px; border: none; background: transparent; }
+QLabel#captureSignalSectionTitle { color: #f4f6f8; font: __BODY_PT__pt "__FONT_FAMILY__"; padding: 0; border: none; background: transparent; }
+QWidget#openwrtSignalPage QToolButton#captureSignalSortButton { background: transparent; border: none; border-radius: 4px; color: rgba(244, 246, 248, 170); font: __BODY_PT__pt "__FONT_FAMILY__"; padding: 0; }
+QWidget#openwrtSignalPage QToolButton#captureSignalSortButton:hover { color: rgba(244, 246, 248, 230); background: rgba(244, 246, 248, 25); }
+QWidget#openwrtSignalPage QToolButton#captureSignalSortButton[sortActive="true"] { color: rgba(244, 246, 248, 255); background: rgba(244, 246, 248, 30); }
 QLabel#captureSignalEmpty { color: #8794a5; padding: 2px 12px; border: none; background: transparent; }
 QFrame#captureSignalRow { background: #1c2127; border: 1px solid #2d353f; border-radius: 6px; }
 QFrame#captureSignalRow QLabel { background: transparent; border: none; }

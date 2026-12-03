@@ -18,6 +18,38 @@ class ManualPublishingTests(unittest.TestCase):
    self.assertNotIn('catalog_url',payload)
    self.assertEqual([p.name for p in manifest.parent.iterdir()],['manifest.json'])
 
+ def test_manifest_history_rolls_forward_from_previous_release(self):
+  previous=dict(fixtures.PAYLOAD,version='2.0.8_alpha',notes='older',published_at='2026-10-18T12:00:00+08:00',
+                history=[dict(version='2.0.7_alpha',notes='oldest',published_at='2026-10-17T12:00:00+08:00',resource_revision=0),
+                         dict(version='2.0.8_alpha',notes='older',published_at='2026-10-18T12:00:00+08:00',resource_revision=0)])
+  payload=dict(fixtures.PAYLOAD,version='2.0.9_alpha',notes='newer',published_at='2026-10-19T12:00:00+08:00')
+  with tempfile.TemporaryDirectory() as temporary:
+   path=Path(temporary)/'manifest.json';path.write_bytes(fixtures.signed(previous))
+   with patch.object(application,'PUBLIC_KEY',fixtures.PUBLIC),patch.object(application,'_history_seed',return_value=[]):
+    history=application._release_history(payload,path)
+  self.assertEqual([item['version'] for item in history],['2.0.7_alpha','2.0.8_alpha','2.0.9_alpha'])
+  self.assertEqual(history[-1]['notes'],'newer')
+
+ def test_history_seed_restores_release_before_manifest_history(self):
+  payload=dict(fixtures.PAYLOAD,version='2.0.9_alpha',notes='newer',published_at='2026-10-19T12:00:00+08:00')
+  history=application._release_history(payload)
+  self.assertEqual([item['version'] for item in history],['1.1.0','2.0.9_alpha'])
+  self.assertIn('首个正式版',history[0]['notes'])
+  self.assertEqual(history[-1]['notes'],'newer')
+
+ def test_retry_reuse_ignores_nested_history_timestamps(self):
+  first=dict(fixtures.PAYLOAD,history=[dict(version='2.0.9_alpha',notes='new',published_at='2026-10-19T12:00:00+08:00',resource_revision=0)])
+  retry=dict(first,published_at='2026-10-19T12:05:00+08:00',
+             history=[dict(version='2.0.9_alpha',notes='new',published_at='2026-10-19T12:05:00+08:00',resource_revision=0)])
+  self.assertEqual(application._comparable(first),application._comparable(retry))
+
+ def test_history_format_uses_manifest_entries_without_catalog(self):
+  from modules.app_update_services.catalog import format_history,history_rows
+  history=[dict(version='2.0.8_alpha',notes='old',published_at='2026-10-18T12:00:00+08:00',resource_revision=0),
+           dict(version='2.0.9_alpha',notes='new',published_at='2026-10-19T12:00:00+08:00',resource_revision=0)]
+  text=format_history(history_rows(history,'2.0.8_alpha'))
+  self.assertIn('2.0.9_alpha',text);self.assertIn('new',text);self.assertNotIn('old',text)
+
 class ManualCheckingTests(unittest.TestCase):
  def test_old_catalog_metadata_does_not_trigger_a_catalog_request(self):
   fixture=fixtures.NetworkTests('test_real_http_new_version_and_repeat_check')
@@ -49,6 +81,27 @@ class ManualPageTests(unittest.TestCase):
     page.download_button.click()
    download.assert_called_once_with(download=True);browser.assert_not_called()
 
+  finally:
+   presenter.stop();page.close();page.deleteLater();runtime.deleteLater();fixtures.APP.processEvents()
+
+ def test_all_versions_view_uses_signed_manifest_history_without_catalog(self):
+  from dataclasses import replace
+  from PySide6.QtCore import QObject
+  from configparser import ConfigParser
+  from modules.desktop_shell.app_update_presenter import AppUpdatePresenter
+  from modules.settings_pages.app_update_page import AppUpdatePage
+  runtime=QObject();runtime._exiting=False;runtime.main_window=None;runtime.config=ConfigParser()
+  with patch('modules.platform_services.app_update_access.read_code',return_value=''):
+   presenter=AppUpdatePresenter('2.0.8_alpha',runtime)
+  page=AppUpdatePage(presenter)
+  try:
+   history=[dict(version='2.0.8_alpha',notes='older',published_at='2026-10-18T12:00:00+08:00',resource_revision=0),
+            dict(version='2.0.9_alpha',notes='newer',published_at='2026-10-19T12:00:00+08:00',resource_revision=0)]
+   release=replace(fixtures.verify_manifest(fixtures.signed(dict(fixtures.PAYLOAD,history=history)),fixtures.PUBLIC),catalog=None)
+   presenter._inline_check=True;presenter._completed(release,True)
+   page.view_mode.setCurrentIndex(1)
+   text=page.notes.toPlainText()
+   self.assertIn('2.0.8_alpha',text);self.assertIn('2.0.9_alpha',text);self.assertIn('newer',text)
   finally:
    presenter.stop();page.close();page.deleteLater();runtime.deleteLater();fixtures.APP.processEvents()
 

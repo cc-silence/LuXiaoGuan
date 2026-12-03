@@ -58,7 +58,7 @@ start() {
         return 1
     fi
     chmod +x "$SCRIPT"
-    export PATH="/root/.winbox-tools/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
+    export PATH="/root/.luxiaoguan-tools/bin:/root/.winbox-tools/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 
     LOCK="/tmp/.hcx_autocap.lock"
     if [ -f "$LOCK" ]; then
@@ -343,7 +343,7 @@ class AutoCaptureBootManager:
             "  echo 'Error: 抓包脚本不存在' >&2; exit 1; "
             "fi; "
             "chmod +x \"$SCRIPT\"; "
-            "export PATH=\"/root/.winbox-tools/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH\"; "
+            "export PATH=\"/root/.luxiaoguan-tools/bin:/root/.winbox-tools/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH\"; "
             "LOCK='/tmp/.hcx_autocap.lock'; "
             "OUT_LOG='/tmp/.hcx_autocap.stdout.log'; "
             "if [ -f \"$LOCK\" ]; then "

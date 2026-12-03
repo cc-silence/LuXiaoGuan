@@ -76,6 +76,33 @@ class SignalActionTests(unittest.TestCase):
         self.addCleanup(page.dispose)
         return page, service
 
+    def test_sta_headers_sort_by_name_and_restore_default(self):
+        page, service = self.create_page()
+        rows = tuple(RouterSignal(section, ssid, "sta", "radio1", "5g", False, False, "inactive")
+                     for section, ssid in (("sta_a", "Zulu"), ("sta_b", "alpha"), ("sta_c", "Mike")))
+        service.snapshot = SignalSnapshot(SignalInventory(rows, "b" * 64), connected=True, stale=False)
+        page.apply_snapshot(service.snapshot)
+        header = page._group_headers["sta5g"]
+        self.assertEqual(set(header.sort_buttons), {"asc", "desc"})
+        self.assertTrue(all(button.isVisibleTo(header) for button in header.sort_buttons.values()))
+        self.assertFalse(page._group_headers["ap"].sort_buttons)
+        self.assertFalse(any(button.isVisibleTo(page._group_headers["sta2g"])
+                             for button in page._group_headers["sta2g"].sort_buttons.values()))
+        names = lambda: [label.text() for label, row in page._name_labels if row.mode == "sta"]
+        self.assertEqual(names(), ["Zulu", "alpha", "Mike"])
+        header.sort_buttons["asc"].click()
+        APP.processEvents()
+        self.assertEqual(names(), ["alpha", "Mike", "Zulu"])
+        self.assertTrue(header.sort_buttons["asc"].property("sortActive"))
+        header.sort_buttons["desc"].click()
+        APP.processEvents()
+        self.assertEqual(names(), ["Zulu", "Mike", "alpha"])
+        self.assertTrue(header.sort_buttons["desc"].property("sortActive"))
+        header.sort_buttons["desc"].click()
+        APP.processEvents()
+        self.assertEqual(names(), ["Zulu", "alpha", "Mike"])
+        self.assertFalse(header.sort_buttons["desc"].property("sortActive"))
+
     def test_monitor_row_only_allows_delete_when_safe(self):
         from modules.capture_services.openwrt.signal_manager import _REASONS
         page, service = self.create_page()

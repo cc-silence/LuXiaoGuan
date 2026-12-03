@@ -353,16 +353,16 @@ class AutoCaptureRadioSession:
                 raise RuntimeError(f"创建远端抓包目录 /root/cap 失败: {mkdir_res.stderr or mkdir_res.stdout}")
 
             # 探测远端是否存在 hcxdumptool 抓包二进制，并记录绝对/可用路径
+            from .hcx_compat_runtime import build_hcx_bin_probe_command, ensure_compatible_engine
             bin_res = self.runner.run(
                 "find_hcx_bin",
-                "if [ -x /root/.winbox-tools/bin/hcxdumptool ] && /root/.winbox-tools/bin/hcxdumptool -h 2>&1 | grep -q -- '-w'; then printf '/root/.winbox-tools/bin/hcxdumptool'; elif command -v hcxdumptool >/dev/null 2>&1; then command -v hcxdumptool; elif [ -x /root/.winbox-tools/bin/hcxdumptool ]; then printf '/root/.winbox-tools/bin/hcxdumptool'; fi",
+                build_hcx_bin_probe_command(fail_if_missing=False),
                 timeout=8,
                 cancel_event=self._stop_event,
             )
             found_bin = (bin_res.stdout or "").strip()
             if not found_bin:
                 raise RuntimeError("路由器尚未安装抓包工具 hcxdumptool！\n请先在页面部署自启脚本，或在【工具管理】页面安装兼容的 hcxdumptool。")
-            from .hcx_compat_runtime import ensure_compatible_engine
             device = getattr(self.service.owner.openwrt_backend.snapshot, "device", None)
             compatible = ensure_compatible_engine(self.runner, self.ssh_client, device,
                                                    self._stop_event, source_bin=found_bin)

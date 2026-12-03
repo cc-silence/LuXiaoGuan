@@ -111,7 +111,7 @@ test("Linux manifests use independent slots and reject a Windows payload",async(
  assert.equal(JSON.parse(await response.text()).payload.platform,"linux-x64");
  response=await get("/manifest?platform=linux-x64",store,{headers:{"X-RouterManager-Test-Code":"fixture-code"}});
  assert.equal(JSON.parse(await response.text()).payload.version,"1.0.2_alpha");
- assert.deepEqual(reads,["channel/linux-x64/stable.json","channel/linux-x64/alpha.json"]);
+ assert.deepEqual(reads,["channel/linux-x64/stable.json","channel/linux-x64/alpha.json","channel/linux-x64/stable.json"]);
  store.UPDATES.get=async()=>object(JSON.stringify({payload:{platform:"win-x64",version:"1.0.1"}}));
  assert.equal((await get("/manifest?platform=linux-x64",store)).status,503);
  for(const query of ["platform=foreign","platform=win-x64&platform=linux-x64","other=linux"])
@@ -182,4 +182,21 @@ test("legacy clients use a persistent bridge while new clients use full packages
  assert.equal(JSON.parse(await modern.text()).payload.version,"1.0.26_alpha");
  assert.equal((await get("/manifest",store)).status,204);
  assert.equal((await get("/manifest",store,{headers:{"X-RouterManager-Test-Code":"wrong-code"}})).status,403);
+});
+
+test("testers receive newer formal version when stable exceeds alpha",async()=>{
+ const headers={"X-RouterManager-Test-Code":"fixture-code"};
+ const olderAlpha=env("1.0.80_alpha","1.2.0");
+ assert.equal(JSON.parse(await (await get("/manifest",olderAlpha)).text()).payload.version,"1.2.0");
+ assert.equal(JSON.parse(await (await get("/manifest",olderAlpha,{headers})).text()).payload.version,"1.2.0");
+ assert.equal((await get("/manifest",olderAlpha,{headers:{"X-RouterManager-Test-Code":"wrong-code"}})).status,403);
+
+ const newerAlpha=env("1.2.1_alpha","1.2.0");
+ assert.equal(JSON.parse(await (await get("/manifest",newerAlpha)).text()).payload.version,"1.2.0");
+ assert.equal(JSON.parse(await (await get("/manifest",newerAlpha,{headers})).text()).payload.version,"1.2.1_alpha");
+
+ const missingAlpha=env("1.0.80_alpha","1.2.0");
+ const read=missingAlpha.UPDATES.get;
+ missingAlpha.UPDATES.get=async(key,options)=>key==="channel/manifest.json" ? null : read(key,options);
+ assert.equal(JSON.parse(await (await get("/manifest",missingAlpha,{headers})).text()).payload.version,"1.2.0");
 });

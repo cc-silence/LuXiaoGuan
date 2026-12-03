@@ -12,7 +12,14 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from modules.capture_services.openwrt.command_runner import RemoteCommandResult
-from modules.capture_services.openwrt.hcx_compat_runtime import ensure_compatible_engine, local_variant, REMOTE
+from modules.capture_services.openwrt.hcx_compat_runtime import (
+    LEGACY_HCX_BIN,
+    PRIMARY_HCX_BIN,
+    REMOTE,
+    build_hcx_bin_probe_command,
+    ensure_compatible_engine,
+    local_variant,
+)
 from tests.test_monitor_residuals import SHELL
 
 
@@ -104,6 +111,17 @@ class CompatibilityDeploymentTests(unittest.TestCase):
         self.assertEqual(self.execute(),'')
         self.assertEqual(self.calls,['hcx_compat_source'])
 
+    def test_publish_coexists_with_luxiaoguan_tools_bin(self):
+        custom_bin=self.remote/'.luxiaoguan-tools/bin/hcxdumptool'
+        custom_bin.parent.mkdir(parents=True,exist_ok=True)
+        custom_bin.write_text('#!/bin/sh\nprintf "hcxdumptool 6.3.4\\nusage\\n-w output\\n"\n',encoding='ascii')
+        subprocess.run([SHELL,'-c','chmod 700 '+shlex.quote(posix(custom_bin))],check=True)
+        with patch('modules.capture_services.openwrt.hcx_compat_runtime.local_variant',return_value=(self.source,self.row)),patch('modules.capture_services.openwrt.workspace.CaptureWorkspaceManager.upload_atomic',side_effect=self.upload):
+            result=ensure_compatible_engine(self.runner,self.ssh,self.device,self.event)
+        self.assertEqual(result,REMOTE)
+        self.assertTrue((self.remote/'.luxiaoguan-tools/hcx-ifindex1').is_file())
+        self.assertTrue(custom_bin.is_file())
+
 
 @unittest.skipUnless(SHELL and Path(SHELL).is_file(),'POSIX shell unavailable')
 class BackgroundSelectionTests(unittest.TestCase):
@@ -117,11 +135,52 @@ class BackgroundSelectionTests(unittest.TestCase):
             for kernel,version,patched in [('5.4.0','6.3.4',False),('5.15.162','6.3.4',True),('6.6.0','6.3.5',False),('6.6.0','6.2.7',False),('unknown','6.3.4',False)]:
                 with self.subTest(kernel=kernel,version=version):
                     native.write_text('#!/bin/sh\nprintf "hcxdumptool '+version+'\\nusage\\n-w output\\n"\n',encoding='ascii')
-                    rewritten=functions.replace('/root/.luxiaoguan-tools/hcx-ifindex1',posix(compat)).replace('/root/.winbox-tools/bin/hcxdumptool',posix(base/'missing'))
+                    rewritten=(
+                        functions
+                        .replace('/root/.luxiaoguan-tools/hcx-ifindex1',posix(compat))
+                        .replace('/root/.luxiaoguan-tools/bin/hcxdumptool',posix(base/'missing_primary'))
+                        .replace('/root/.winbox-tools/bin/hcxdumptool',posix(base/'missing_legacy'))
+                    )
                     setup='export PATH='+shlex.quote(posix(base))+':"$PATH"\nchmod 700 '+shlex.quote(posix(native))+' '+shlex.quote(posix(compat))+'\nuname() { printf "%s" '+shlex.quote(kernel)+'; }\nlog() { :; }\n'
                     result=subprocess.run([SHELL],input=setup+rewritten+'\ndetect_hcx_dialect\nprintf "%s" "$HCX_BIN"\n',text=True,encoding='utf-8',capture_output=True,timeout=8)
                     self.assertEqual(result.returncode,0,result.stderr)
                     self.assertEqual(result.stdout,posix(compat if patched else native))
+
+    def test_probe_command_and_background_prefer_luxiaoguan_and_keep_winbox_fallback(self):
+        root=Path(__file__).resolve().parents[1]
+        script=(root/'tools/scripts/hcx_autocap.sh').read_text(encoding='utf-8')
+        functions='\n'.join(re.search(r'^'+name+r'\(\) \{.*?^\}',script,re.M|re.S).group(0) for name in ('hcx_version_line','hcx_probe_help','hcx_compat_kernel_supported','detect_hcx_dialect'))
+        probe_cmd=build_hcx_bin_probe_command(fail_if_missing=True)
+        for case,create_primary,create_legacy,expected_key in (
+            ('primary_only',True,False,'primary'),
+            ('legacy_only',False,True,'legacy'),
+            ('both_prefer_primary',True,True,'primary'),
+        ):
+            with self.subTest(case=case),tempfile.TemporaryDirectory() as folder:
+                base=Path(folder)
+                primary=base/'luxiaoguan/bin/hcxdumptool'
+                legacy=base/'winbox/bin/hcxdumptool'
+                for flag,target in ((create_primary,primary),(create_legacy,legacy)):
+                    if flag:
+                        target.parent.mkdir(parents=True,exist_ok=True)
+                        target.write_text('#!/bin/sh\nprintf "hcxdumptool 6.3.5\\nusage\\n-w output\\n"\n',encoding='ascii')
+                        subprocess.run([SHELL,'-c','chmod 700 '+shlex.quote(posix(target))],check=True)
+                expected=posix(primary if expected_key=='primary' else legacy)
+                rewritten_probe=probe_cmd.replace(PRIMARY_HCX_BIN,posix(primary)).replace(LEGACY_HCX_BIN,posix(legacy))
+                res_probe=subprocess.run([SHELL],input='PATH=/usr/bin:/bin\n'+rewritten_probe+'\n',text=True,encoding='utf-8',capture_output=True,timeout=8)
+                self.assertEqual(res_probe.returncode,0,res_probe.stderr)
+                self.assertEqual(res_probe.stdout.strip(),expected)
+
+                rewritten_bg=(
+                    functions
+                    .replace('/root/.luxiaoguan-tools/hcx-ifindex1',posix(base/'missing_compat'))
+                    .replace('/root/.luxiaoguan-tools/bin/hcxdumptool',posix(primary))
+                    .replace('/root/.winbox-tools/bin/hcxdumptool',posix(legacy))
+                )
+                setup='PATH=/usr/bin:/bin\nuname() { printf "6.6.0"; }\nlog() { :; }\n'
+                res_bg=subprocess.run([SHELL],input=setup+rewritten_bg+'\ndetect_hcx_dialect\nprintf "%s" "$HCX_BIN"\n',text=True,encoding='utf-8',capture_output=True,timeout=8)
+                self.assertEqual(res_bg.returncode,0,res_bg.stderr)
+                self.assertEqual(res_bg.stdout,expected)
 
 
 class CompatibilityArtifactTests(unittest.TestCase):

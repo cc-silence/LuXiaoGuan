@@ -206,13 +206,25 @@ class AppUpdatePage(QWidget):
         self.plan_label.setText(summary)
         self.plan_label.setVisible(plan is not None)
         latest=p.latest_release if p else None
-        key=(id(latest),self.view_mode.currentIndex())
+        all_versions=self.view_mode.currentIndex()==1
+        key=(id(latest),id(release),all_versions)
         if key==self._notes_key:return
         self._notes_key=key
+        from modules.app_update_services.catalog import format_history,history_rows,history_text
+        current=p.checker.current_version if p else ""
+        revision=p.checker.resource_revision if p else 0
+        history=getattr(latest,"history",()) if latest else ()
         if latest and latest.catalog:
-            from modules.app_update_services.catalog import history_text
-            notes=history_text(latest.catalog,p.checker.current_version,self.view_mode.currentIndex()==1,p.checker.resource_revision) or "\u6ca1\u6709\u5f85\u66f4\u65b0\u7684\u7248\u672c\uff0c\u53ef\u5207\u6362\u67e5\u770b\u6240\u6709\u5386\u53f2\u7248\u672c\u3002"
-        else:src=release or latest;notes=(src.notes if src else "") or "\u68c0\u67e5\u66f4\u65b0\u540e\uff0c\u8fd9\u91cc\u4f1a\u663e\u793a\u76f8\u5e94\u7684\u66f4\u65b0\u8bf4\u660e\u3002"
+            notes=history_text(latest.catalog,current,all_versions,revision) or "\u6ca1\u6709\u5f85\u66f4\u65b0\u7684\u7248\u672c\uff0c\u53ef\u5207\u6362\u67e5\u770b\u6240\u6709\u5386\u53f2\u7248\u672c\u3002"
+        elif history:
+            notes=format_history(history_rows(history,current,all_versions,revision))
+            if not notes:
+                notes=("\u6682\u65e0\u53ef\u663e\u793a\u7684\u5386\u53f2\u7248\u672c\u3002" if all_versions else
+                       "\u6ca1\u6709\u5f85\u66f4\u65b0\u7684\u7248\u672c\uff0c\u53ef\u5207\u6362\u67e5\u770b\u6240\u6709\u5386\u53f2\u7248\u672c\u3002")
+        else:
+            src=release or latest
+            notes=(src.notes if src else "") or ("\u5f53\u524d\u7248\u672c\u6682\u65e0\u53ef\u663e\u793a\u7684\u66f4\u65b0\u8bf4\u660e\u3002" if all_versions
+                   else "\u68c0\u67e5\u66f4\u65b0\u540e\uff0c\u8fd9\u91cc\u4f1a\u663e\u793a\u76f8\u5e94\u7684\u66f4\u65b0\u8bf4\u660e\u3002")
         if notes!=self.notes.toPlainText():self.notes.setPlainText(notes)
 
 

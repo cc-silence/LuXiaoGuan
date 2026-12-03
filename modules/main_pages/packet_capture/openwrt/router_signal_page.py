@@ -23,6 +23,7 @@ from modules.capture_services.privacy_mask import mask_text
 from modules.display_privacy import controller_for, PrivacyLabel
 from modules.common_widgets.bounce_scroll_area import BounceScrollArea
 from modules.common_widgets.navigation_button import NavigationButton
+from .signal_section_header import SignalSectionHeader
 from .signal_setup_panels import SignalSetupPanels
 from modules.common_widgets.common_dialogs import ConfirmDialog, MessageDialog
 from modules.main_pages.page_action_buttons import create_page_text_button
@@ -50,7 +51,8 @@ class RouterSignalPage(QWidget):
         self._privacy = controller_for(self)
         self._name_labels = []
         self._row_widgets = {}
-        self._group_labels = {}
+        self._group_headers = {}
+        self._sort_modes = {}
         self._layout_keys = ()
         if self._privacy is not None:
             self._privacy.changed.connect(self._refresh_display_privacy)
@@ -375,29 +377,46 @@ class RouterSignalPage(QWidget):
             widget.deleteLater()
         ap = [r for r in rows if r.mode == 'ap' and not r.reason]
         sta = [r for r in rows if r.mode == 'sta' and not r.reason]
-        groups = [('自身发射的信号（AP）',ap),
-                  ('连接上级网络的信号（STA · 2.4G）',[r for r in sta if (r.runtime_band or r.band) == '2g']),
-                  ('连接上级网络的信号（STA · 5G）',[r for r in sta if (r.runtime_band or r.band) == '5g'])]
+        groups = [
+            ('ap', '自身发射的信号（AP）', ap, False),
+            ('sta2g', '连接上级网络的信号（STA · 2.4G）',
+             [r for r in sta if (r.runtime_band or r.band) == '2g'], True),
+            ('sta5g', '连接上级网络的信号（STA · 5G）',
+             [r for r in sta if (r.runtime_band or r.band) == '5g'], True),
+        ]
         other = [r for r in sta if (r.runtime_band or r.band) not in ('2g','5g')]
         monitor = [r for r in rows if r.mode == "monitor"]
         unsupported = [r for r in rows if r.reason and r.mode != "monitor"]
-        if other: groups.append(('连接上级网络的信号（STA · 未知频段）',other))
-        if monitor: groups.append(("\u76d1\u542c\u6a21\u5f0f\uff08Monitor\uff09",monitor))
-        if unsupported: groups.append(('暂不支持操作的信号',unsupported))
+        if other: groups.append(('sta_other', '连接上级网络的信号（STA · 未知频段）', other, True))
+        if monitor: groups.append(("monitor", "\u76d1\u542c\u6a21\u5f0f\uff08Monitor\uff09", monitor, False))
+        if unsupported: groups.append(('unsupported', '暂不支持操作的信号', unsupported, False))
         desired, used_labels = [], set()
         self._name_labels.clear()
         def label(key, text, object_name):
             used_labels.add(key)
-            if key not in self._group_labels:
+            if key not in self._group_headers:
                 w = QLabel(text, self.content)
                 w.setObjectName(object_name)
-                self._group_labels[key] = w
-            return self._group_labels[key]
-        for title, members in groups:
-            desired.append(label(title,title,'captureSignalSectionTitle'))
+                self._group_headers[key] = w
+            return self._group_headers[key]
+        def header(key, text, sortable, available):
+            used_labels.add(key)
+            widget = self._group_headers.get(key)
+            if widget is None:
+                widget = SignalSectionHeader(text, self.content, sortable=sortable)
+                if sortable:
+                    widget.sortRequested.connect(
+                        lambda mode, group_key=key: self._change_sort(group_key, mode))
+                self._group_headers[key] = widget
+            if sortable:
+                widget.set_sort_available(bool(available))
+                widget.set_sort_mode(self._sort_modes.get(key, ""))
+            return widget
+        for key, title, members, sortable in groups:
+            desired.append(header(key, title, sortable, bool(members)))
             if not members:
-                desired.append(label(title+'empty','（无）','captureSignalEmpty'))
-            for row in sorted(members,key=self._activity_key):
+                desired.append(label(key+':empty','（无）','captureSignalEmpty'))
+            for row in self._ordered_rows(key, members, sortable):
                 widget = self._row_widgets.get(row.section)
                 if widget is None:
                     widget = self._row_widgets[row.section] = SignalRowWidget(self,row)
@@ -406,8 +425,8 @@ class RouterSignalPage(QWidget):
                 desired.append(widget)
         if not rows:
             desired.append(label('placeholder','尚未读取到无线配置；连接后点击“刷新信号列表”。','captureDescription'))
-        for key in set(self._group_labels) - used_labels:
-            w = self._group_labels.pop(key)
+        for key in set(self._group_headers) - used_labels:
+            w = self._group_headers.pop(key)
             self.rows_layout.removeWidget(w)
             w.hide()
             w.deleteLater()
@@ -422,6 +441,21 @@ class RouterSignalPage(QWidget):
                 widget.show()
             self.rows_layout.addStretch(1)
             self._layout_keys = order
+
+    def _change_sort(self, key, mode):
+        """再次点击当前方向恢复默认顺序；排序只影响本组显示，不写入路由器。"""
+
+        self._sort_modes[key] = "" if self._sort_modes.get(key) == mode else mode
+        self._rebuild_rows(self.service.snapshot)
+
+    def _ordered_rows(self, key, members, sortable):
+        """默认沿用原顺序；选择箭头后按显示名称排序。"""
+
+        mode = self._sort_modes.get(key, "") if sortable else ""
+        if mode:
+            return sorted(members, key=lambda row: self._display_name(row).casefold(),
+                          reverse=mode == "desc")
+        return sorted(members,key=self._activity_key)
 
     @staticmethod
     def _display_name(row):

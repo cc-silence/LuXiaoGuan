@@ -41,6 +41,9 @@ class UpdateChecker(QObject):
         self.manifest_data = b""
         self._stage = "manifest"
         self._candidate = None
+        self._package_platform = ""
+        self._github_channel = ""
+        self._github_alpha_candidate = None
         self._deadline = QTimer(self)
         self._deadline.setSingleShot(True)
         self._deadline.timeout.connect(self._timeout)
@@ -67,11 +70,15 @@ class UpdateChecker(QObject):
         self._stopped = False
         self._stage = "manifest"
         self._candidate = None
+        self._package_platform = ""
+        self._github_channel = ""
+        self._github_alpha_candidate = None
         self._route_failures = []
         begin_operation("check", self.current_version)
         record("check_started", version=self.current_version, manual=manual, testing=bool(self.test_code))
         try:
             package_platform = require_package_platform()
+            self._package_platform = package_platform
             from .config import load_update_config
             config = load_update_config(self.config_path, package_platform)
             if config.get("schema") != 1 or config.get("enabled") is not True or not self.public_key:
@@ -103,7 +110,7 @@ class UpdateChecker(QObject):
         record("routes_selected", network_mode=mode, routes=",".join(c.name for c in self._channels))
         self._manager = QNetworkAccessManager(self)
         # Per-request idle timeouts must leave a bounded budget for every route.
-        self._deadline.start(self.TIMEOUT_MS * (len(self._channels) + 1))
+        self._deadline.start(self.TIMEOUT_MS * (len(self._channels) + (2 if self._dual_source and self.test_code else 1)))
         self.activityChanged.emit()
         self._next_channel()
         return True
@@ -129,6 +136,8 @@ class UpdateChecker(QObject):
             else:
                 proxy = QNetworkProxy(QNetworkProxy.NoProxy)
             self._source = getattr(channel, 'source', 'legacy')
+            self._github_channel = 'alpha' if (self._source == 'github' and self.test_code) else ('stable' if self._source == 'github' else '')
+            self._github_alpha_candidate = None
             self._url = getattr(channel, 'url', self._url)
             self._redirects = 0
             self._route_name = channel.name
@@ -202,6 +211,16 @@ class UpdateChecker(QObject):
             except ValueError:
                 self._finish(error='Untrusted update redirect')
             return
+        if (self._stage == "manifest" and getattr(self, "_source", "") == "github"
+                and getattr(self, "_github_channel", "") == "stable"
+                and getattr(self, "_github_alpha_candidate", None) is not None
+                and (self._error or status == 404 or error != QNetworkReply.NoError or status != 200)):
+            alpha_release, alpha_data = self._github_alpha_candidate
+            self.manifest_data = alpha_data
+            self.latest = alpha_release
+            record("release_verified", version=alpha_release.version, revision=alpha_release.catalog_sha256 or "")
+            self._finish(release=alpha_release if version_key(alpha_release.version) > version_key(self.current_version) else None)
+            return
         if self._error:
             self._finish(error=self._error)
         elif status == 204 and self._stage == "manifest":
@@ -242,11 +261,24 @@ class UpdateChecker(QObject):
                     release = verify_manifest(self.manifest_data, self.public_key)
                     if getattr(self, '_source', '') == 'github':
                         payload = json.loads(self.manifest_data)['payload']
-                        if self.test_code:
-                            from .sources import validate_testing
+                        if getattr(self, '_github_channel', '') == 'stable' and getattr(self, '_github_alpha_candidate', None) is not None:
+                            if version_key(release.version)[1] != 4:
+                                raise ValueError('Wrong GitHub stable channel')
+                            alpha_release, alpha_data = self._github_alpha_candidate
+                            if version_key(release.version) < version_key(alpha_release.version):
+                                release, self.manifest_data = alpha_release, alpha_data
+                        elif self.test_code:
+                            from .sources import validate_testing, app_manifest
                             validate_testing(payload, self.test_code)
                             if version_key(release.version)[1] != 1:
                                 raise ValueError('Wrong GitHub testing channel')
+                            if hasattr(self, '_request'):
+                                self._github_alpha_candidate = (release, self.manifest_data)
+                                self._github_channel = 'stable'
+                                self._url = app_manifest(self._package_platform, False)
+                                self._redirects = 0
+                                self._request()
+                                return
                         elif version_key(release.version)[1] != 4:
                             raise ValueError('Wrong GitHub stable channel')
                     if version_key(release.version)[1] in {0,1,2,3} and not self.test_code:
@@ -285,6 +317,9 @@ class UpdateChecker(QObject):
             self._manager = None
         self._channels.clear()
         self._data.clear()
+        self._package_platform = ""
+        self._github_channel = ""
+        self._github_alpha_candidate = None
         self.activityChanged.emit()
 
     def _finish(self, release=None, error=""):

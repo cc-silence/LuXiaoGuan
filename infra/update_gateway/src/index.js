@@ -1,4 +1,47 @@
 // Public read-only gateway. Uploads are possible only through the authenticated publisher.
+const VERSION_RE = /^(\d+(?:\.\d+){1,3})(?:[_-](dev|alpha|beta|rc)(?:[._-]?(\d+))?)?$/;
+const STAGE_RANK = {dev: 0, alpha: 1, beta: 2, rc: 3};
+
+function parseVersionKey(value) {
+  if (typeof value !== "string" || value.length > 64) return null;
+  const match = VERSION_RE.exec(value);
+  if (!match) return null;
+  const parts = match[1].split(".").map(Number);
+  while (parts.length < 4) parts.push(0);
+  const stage = match[2] ? STAGE_RANK[match[2]] : 4;
+  const tail = Number(match[3] || 0);
+  return [...parts, stage, tail];
+}
+
+function compareVersionKeys(a, b) {
+  for (let i = 0; i < 6; i++) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+
+async function parseManifestObject(object, platform) {
+  if (!object) return {kind: "missing"};
+  if (object.size > 65536) return {kind: "invalid"};
+  const text = await object.text();
+  try {
+    const envelope = JSON.parse(text);
+    if (envelope.state === "publishing") {
+      if (envelope.product !== "RouterManager" || envelope.platform !== platform || envelope.channel !== "alpha")
+        return {kind: "invalid"};
+      return {kind: "publishing"};
+    }
+    const target = envelope.payload.platform || "win-x64";
+    if (target !== platform) return {kind: "invalid"};
+    const version = envelope.payload.version;
+    const key = parseVersionKey(version);
+    if (!key) return {kind: "invalid"};
+    return {kind: "manifest", text, version, key};
+  } catch {
+    return {kind: "invalid"};
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -37,9 +80,38 @@ export default {
       let object=null;
       if(platform==="win-x64" && request.headers.get("X-RouterManager-Update-Mode")!=="full-package")
         object=await env.UPDATES.get(code ? "channel/compat-win-x64-alpha.json" : "channel/compat-win-x64-stable.json");
-      if(!object)object=await env.UPDATES.get(code ? alphaKey : stableKey);
-      if (!object && !code) object=await env.UPDATES.get(alphaKey);
       const headers={"Cache-Control":"no-store","Vary":"X-RouterManager-Test-Code, X-RouterManager-Update-Mode","X-Content-Type-Options":"nosniff"};
+      if (!object && code) {
+        const [alphaObj, stableObj] = await Promise.all([
+          env.UPDATES.get(alphaKey),
+          env.UPDATES.get(stableKey),
+        ]);
+        const [alpha, stable] = await Promise.all([
+          parseManifestObject(alphaObj, platform),
+          parseManifestObject(stableObj, platform),
+        ]);
+        if (alpha.kind === "publishing") {
+          headers["Retry-After"] = "30";
+          headers["X-RouterManager-Release-State"] = "publishing";
+          return new Response(request.method === "HEAD" ? null : "Alpha publication in progress", {status: 503, headers});
+        }
+        if (alpha.kind === "invalid" || stable.kind === "invalid") {
+          return new Response("Invalid manifest", {status: 503, headers});
+        }
+        let chosen = null;
+        if (alpha.kind === "manifest" && stable.kind === "manifest") {
+          chosen = compareVersionKeys(stable.key, alpha.key) >= 0 ? stable : alpha;
+        } else if (alpha.kind === "manifest") {
+          chosen = alpha;
+        } else if (stable.kind === "manifest") {
+          chosen = stable;
+        }
+        if (!chosen) return new Response(null, {status: 204, headers});
+        headers["Content-Type"] = "application/json; charset=utf-8";
+        return new Response(request.method === "HEAD" ? null : chosen.text, {status: 200, headers});
+      }
+      if(!object)object=await env.UPDATES.get(stableKey);
+      if (!object && !code) object=await env.UPDATES.get(alphaKey);
       if (!object) return new Response(null,{status:204,headers});
       if (object.size>65536) return new Response("Invalid manifest",{status:503,headers});
       const text=await object.text();

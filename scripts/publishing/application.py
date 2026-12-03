@@ -7,7 +7,7 @@ from threading import Event
 import time
 import zipfile
 
-from modules.app_update_services.manifest import canonical, verify_manifest, version_key
+from modules.app_update_services.manifest import canonical, verify_manifest, version_key, MAX_HISTORY_ENTRIES
 from modules.app_update_services.catalog import parse_catalog
 from modules.app_update_services.trust import PUBLIC_KEY
 from modules.capture_services.openwrt.common_bundle_manifest import sha256_file
@@ -22,6 +22,57 @@ from .retention import cleanup_retention
 from scripts.build_cleanup import cleanup_publishing
 from modules.app_update_services.release_targets import channel_key, manifest_endpoint, validate_platform, compatibility_key, archive_key
 from .alpha_space import reserve_alpha_space, resume_alpha_space, prepared_alpha, assert_alpha_channel, complete_alpha_space
+
+
+def _history_seed():
+    """Backfill notes from releases published before manifests carried history."""
+
+    path = Path(__file__).with_name("history_seed.json")
+    if not path.is_file():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    entries = data.get("entries") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        raise ValueError("Invalid history seed")
+    return [dict(item) for item in entries]
+
+
+def _release_history(payload, previous=None):
+    """Keep ordered release notes so full-package clients can show older versions."""
+
+    if previous is not None and not hasattr(previous, "version"):
+        previous = verify_manifest(Path(previous).read_bytes(), PUBLIC_KEY,
+                                   expected_platform=payload["platform"])
+    merged = {}
+    for item in _history_seed():
+        merged[(version_key(item["version"]), item.get("resource_revision", 0))] = dict(item)
+    if previous is not None:
+        inherited = previous.history or (dict(version=previous.version, notes=previous.notes,
+                                              published_at=previous.published_at,
+                                              resource_revision=previous.resource_revision),)
+        for item in inherited:
+            merged[(version_key(item["version"]), item.get("resource_revision", 0))] = dict(item)
+    current_key = (version_key(payload["version"]), payload.get("resource_revision", 0))
+    records = [item for key, item in merged.items() if key < current_key]
+    records.sort(key=lambda item: (version_key(item["version"]), item.get("resource_revision", 0)))
+    records.append(dict(version=payload["version"], notes=payload["notes"],
+                        published_at=payload["published_at"],
+                        resource_revision=payload.get("resource_revision", 0)))
+    records = records[-MAX_HISTORY_ENTRIES:]
+    # Keep the signed manifest comfortably below its 64 KiB transfer limit.
+    while len(records) > 1 and len(canonical(records)) > 48000:
+        records.pop(0)
+    return records
+
+
+def _comparable(payload):
+    """Drop publication timestamps, including nested history ones, for retry reuse."""
+
+    result = {key: value for key, value in payload.items() if key != "published_at"}
+    if "history" in result:
+        result["history"] = [{key: value for key, value in item.items() if key != "published_at"}
+                             for item in result["history"]]
+    return result
 
 
 def prepare(archive, notes, previous_manifest=None, previous_catalog=None, *, legacy_bridge=False, mirror=False):
@@ -48,6 +99,7 @@ def prepare(archive, notes, previous_manifest=None, previous_catalog=None, *, le
         from scripts.linux_package_validation import verify_archive
         verify_archive(archive,descriptor["version"])
     previous = None
+    release = None
     if previous_manifest is not None:
         release = verify_manifest(Path(previous_manifest).read_bytes(), PUBLIC_KEY, expected_platform=platform)
         if version_key(descriptor["version"]) <= version_key(release.version):
@@ -74,11 +126,12 @@ def prepare(archive, notes, previous_manifest=None, previous_catalog=None, *, le
         catalog,objects,fields=artifacts(archive,folder,payload)
         payload.update(fields)
         payload['legacy_bridge']=True
+    payload["history"] = _release_history(payload, release)
     manifest = folder/"manifest.json"
     if mirror and manifest.exists():
         old=json.loads(manifest.read_bytes())['payload']
         verify_manifest(manifest.read_bytes(), PUBLIC_KEY, expected_platform=platform)
-        if {k:v for k,v in old.items() if k!='published_at'} == {k:v for k,v in payload.items() if k!='published_at'}:
+        if _comparable(old) == _comparable(payload):
             payload=old
     manifest.write_bytes(sign(payload))
     release = verify_manifest(manifest.read_bytes(), PUBLIC_KEY, expected_platform=platform)

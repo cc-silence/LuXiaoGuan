@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 MAX_MANIFEST_BYTES = 64 * 1024
 MAX_PACKAGE_BYTES = 2 * 1024 ** 3 - 1
+MAX_HISTORY_ENTRIES = 512
 _VERSION = re.compile(r"(\d+(?:\.\d+){1,3})(?:[_-](dev|alpha|beta|rc)(?:[._-]?(\d+))?)?")
 
 
@@ -33,6 +34,33 @@ def https_url(value: str) -> str:
     return value
 
 
+def validate_history_entries(entries, version, resource_revision=0):
+    """\u6821\u9a8c\u8de8\u7248\u672c\u8bf4\u660e\u7684\u987a\u5e8f\u548c\u76ee\u6807\uff1b\u6e05\u5355\u4e0e\u76ee\u5f55\u5171\u7528\u540c\u4e00\u5951\u7ea6\u3002"""
+
+    if not isinstance(entries, list) or not 1 <= len(entries) <= MAX_HISTORY_ENTRIES:
+        raise ValueError("Invalid history")
+    seen = set()
+    previous = None
+    for item in entries:
+        if not isinstance(item, dict):
+            raise ValueError("Invalid history")
+        revision = item.get("resource_revision", 0)
+        if type(revision) is not int or not 0 <= revision <= 1000000000:
+            raise ValueError("Invalid historical revision")
+        key = (version_key(item.get("version")), revision)
+        if key in seen or (previous is not None and key <= previous):
+            raise ValueError("Unordered history")
+        if not isinstance(item.get("notes"), str) or len(item["notes"]) > 16000:
+            raise ValueError("Invalid historical notes")
+        if not isinstance(item.get("published_at"), str) or len(item["published_at"]) > 40:
+            raise ValueError("Invalid date")
+        seen.add(key)
+        previous = key
+    if entries[-1]["version"] != version or entries[-1].get("resource_revision", 0) != resource_revision:
+        raise ValueError("History target mismatch")
+    return entries
+
+
 def canonical(payload: dict) -> bytes:
     """\u7528\u786e\u5b9a\u7684 UTF-8 \u5e8f\u5217\u5316\u7b7e\u540d\u548c\u9a8c\u7b7e\u3002"""
     return json.dumps(payload, ensure_ascii=False, sort_keys=True,
@@ -55,6 +83,7 @@ class Release:
     platform: str = "win-x64"
     channel: str = ""
     mirrors: tuple = ()
+    history: tuple = ()
 
 
 def parse_payload(payload: dict, *, expected_platform=None) -> Release:
@@ -93,10 +122,17 @@ def parse_payload(payload: dict, *, expected_platform=None) -> Release:
     revision = payload.get("resource_revision", 0)
     if type(revision) is not int or not 0 <= revision <= 1000000000:
         raise ValueError("Invalid resource revision")
+    history = payload.get("history")
+    if history is not None:
+        validate_history_entries(history, payload["version"], revision)
+        history = tuple(dict(item) for item in history)
+    else:
+        history = ()
     from .sources import validate_mirrors
     mirrors = validate_mirrors(payload)
     return Release(payload["version"], notes, https_url(payload.get("url")),
-                   digest, size, published, catalog_url, catalog_sha, catalog_size, None, revision, expected_platform, channel, mirrors)
+                   digest, size, published, catalog_url, catalog_sha, catalog_size, None,
+                   revision, expected_platform, channel, mirrors, history)
 
 
 def verify_manifest(data: bytes, public_key: str, *, expected_platform=None) -> Release:

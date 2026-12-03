@@ -93,7 +93,25 @@ def validate_migrations(migrations):
             if any(not isinstance(k,str) or not isinstance(v,str) or len(k)>100 or len(v)>4096 for k,v in values.items()):
                 raise ValueError("Invalid configuration values")
 
+def history_rows(history, current, all_versions=False, current_revision=0):
+    """\u6309\u663e\u793a\u987a\u5e8f\u8fd4\u56de\u5386\u53f2\u6761\u76ee\uff1b\u9ed8\u8ba4\u53ea\u663e\u793a\u5f53\u524d\u7248\u672c\u4e4b\u540e\u7684\u53d8\u5316\u3002"""
+
+    return [item for item in history
+            if all_versions or (version_key(item["version"]), item.get("resource_revision", 0))
+            > (version_key(current), current_revision)]
+
+
+def format_history(rows):
+    """\u628a\u5386\u53f2\u6761\u76ee\u683c\u5f0f\u5316\u4e3a\u7528\u6237\u53ef\u8bfb\u7684\u7248\u672c\u8bf4\u660e\u3002"""
+
+    return "\n\n".join(
+        item["version"]
+        + (" (\u8d44\u6e90\u66f4\u65b0 " + str(item["resource_revision"]) + ")" if item.get("resource_revision") else "")
+        + "  " + item["published_at"][:10] + "\n" + (item.get("notes") or "\u672c\u7248\u672c\u6682\u65e0\u66f4\u65b0\u8bf4\u660e\u3002")
+        for item in reversed(rows))
+
+
 def history_text(catalog, current, all_versions=False, current_revision=0):
     """\u9ed8\u8ba4\u663e\u793a\u5f53\u524d\u7248\u672c\u4e4b\u540e\u7684\u5168\u90e8\u53d8\u5316\uff0c\u4e5f\u53ef\u67e5\u770b\u6240\u6709\u5386\u53f2\u3002"""
-    rows=[item for item in catalog["history"] if all_versions or (version_key(item["version"]),item.get("resource_revision",0))>(version_key(current),current_revision)]
-    return "\n\n".join(item["version"]+(" (\u8d44\u6e90\u66f4\u65b0 "+str(item["resource_revision"])+")" if item.get("resource_revision") else "")+"  "+item["published_at"][:10]+"\n"+item["notes"] for item in reversed(rows))
+    history = catalog["history"] if isinstance(catalog, dict) else catalog
+    return format_history(history_rows(history, current, all_versions, current_revision))

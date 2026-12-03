@@ -7,6 +7,22 @@ from .command_runner import require_command_completion
 from .hcx_policy import supports_modern_hcx
 
 REMOTE='/root/.luxiaoguan-tools/hcx-ifindex1'
+TOOLS_BIN_DIR='/root/.luxiaoguan-tools/bin'
+LEGACY_TOOLS_BIN_DIR='/root/.winbox-tools/bin'
+PRIMARY_HCX_BIN=TOOLS_BIN_DIR+'/hcxdumptool'
+LEGACY_HCX_BIN=LEGACY_TOOLS_BIN_DIR+'/hcxdumptool'
+
+
+def build_hcx_bin_probe_command(*, fail_if_missing: bool = False) -> str:
+    """Build POSIX shell command to locate hcxdumptool, preferring .luxiaoguan-tools/bin."""
+    tail = '; else exit 1; fi' if fail_if_missing else '; fi'
+    return (
+        f"if [ -x {PRIMARY_HCX_BIN} ] && {PRIMARY_HCX_BIN} -h 2>&1 | grep -q -- '-w'; then printf {PRIMARY_HCX_BIN}; "
+        f"elif [ -x {LEGACY_HCX_BIN} ] && {LEGACY_HCX_BIN} -h 2>&1 | grep -q -- '-w'; then printf {LEGACY_HCX_BIN}; "
+        f"elif command -v hcxdumptool >/dev/null 2>&1; then command -v hcxdumptool; "
+        f"elif [ -x {PRIMARY_HCX_BIN} ]; then printf {PRIMARY_HCX_BIN}; "
+        f"elif [ -x {LEGACY_HCX_BIN} ]; then printf {LEGACY_HCX_BIN}{tail}"
+    )
 ARCHITECTURES={
  'aarch64_cortex-a53':'aarch64','aarch64_cortex-a72':'aarch64',
  'arm_cortex-a15_neon-vfpv4':'arm','arm_cortex-a7_neon-vfpv4':'arm',
@@ -63,8 +79,7 @@ def ensure_compatible_engine(runner,ssh,device,cancel=None, *, source_bin=None):
         return result.stdout.strip()
     current()
     if source_bin is None:
-        candidate=run('hcx_compat_candidate',
-            "if [ -x /root/.winbox-tools/bin/hcxdumptool ] && /root/.winbox-tools/bin/hcxdumptool -h 2>&1 | grep -q -- '-w'; then printf /root/.winbox-tools/bin/hcxdumptool; elif command -v hcxdumptool >/dev/null 2>&1; then command -v hcxdumptool; elif [ -x /root/.winbox-tools/bin/hcxdumptool ]; then printf /root/.winbox-tools/bin/hcxdumptool; else exit 1; fi")
+        candidate=run('hcx_compat_candidate',build_hcx_bin_probe_command(fail_if_missing=True))
         source_bin=candidate
     # Keep firmware-native old tools and their existing execution path intact.
     help_result=runner.run('hcx_compat_source',q(source_bin)+' -h 2>&1',timeout=8,cancel_event=cancel)

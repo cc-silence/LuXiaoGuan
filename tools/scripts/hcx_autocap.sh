@@ -244,10 +244,14 @@ hcx_compat_kernel_supported() {
 
 detect_hcx_dialect() {
     HCX_BIN=""
-    if [ -x /root/.winbox-tools/bin/hcxdumptool ] && /root/.winbox-tools/bin/hcxdumptool -h 2>&1 | grep -q -- '-w'; then
+    if [ -x /root/.luxiaoguan-tools/bin/hcxdumptool ] && /root/.luxiaoguan-tools/bin/hcxdumptool -h 2>&1 | grep -q -- '-w'; then
+        HCX_BIN="/root/.luxiaoguan-tools/bin/hcxdumptool"
+    elif [ -x /root/.winbox-tools/bin/hcxdumptool ] && /root/.winbox-tools/bin/hcxdumptool -h 2>&1 | grep -q -- '-w'; then
         HCX_BIN="/root/.winbox-tools/bin/hcxdumptool"
     elif command -v hcxdumptool >/dev/null 2>&1; then
         HCX_BIN=$(command -v hcxdumptool 2>/dev/null)
+    elif [ -x /root/.luxiaoguan-tools/bin/hcxdumptool ]; then
+        HCX_BIN="/root/.luxiaoguan-tools/bin/hcxdumptool"
     elif [ -x /root/.winbox-tools/bin/hcxdumptool ]; then
         HCX_BIN="/root/.winbox-tools/bin/hcxdumptool"
     fi

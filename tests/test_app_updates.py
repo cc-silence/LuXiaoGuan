@@ -48,6 +48,15 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_manifest(canonical(PAYLOAD), PUBLIC)
 
+    def test_release_history_is_ordered_and_exposed(self):
+        history = [dict(version="2.0.8_alpha", notes="old", published_at="2026-10-18T12:00:00+08:00", resource_revision=0),
+                   dict(version="2.0.9_alpha", notes="new", published_at="2026-10-19T12:00:00+08:00", resource_revision=0)]
+        release = verify_manifest(signed(dict(PAYLOAD, history=history)), PUBLIC)
+        self.assertEqual([item["version"] for item in release.history], ["2.0.8_alpha", "2.0.9_alpha"])
+        for broken in (history[::-1], history[:-1], [dict(history[0], version="3.0")]):
+            with self.assertRaises(ValueError):
+                verify_manifest(signed(dict(PAYLOAD, history=broken)), PUBLIC)
+
     def test_version_order_numeric_and_prerelease(self):
         versions = ["2.0.7_alpha", "2.0.7_beta", "2.0.7_rc1", "2.0.7", "2.0.8_alpha", "2.0.10_alpha", "3.0"]
         self.assertEqual(sorted(versions, key=version_key), versions)
@@ -172,6 +181,103 @@ class NetworkTests(unittest.TestCase):
         self.assertFalse(self.checker.check(manual=True))
         self.assertEqual(len(results), 1)
         self.assertTrue(results[0][1])
+
+
+class TestGitHubTestingDualChannel(unittest.TestCase):
+    def _run_github_check(self, current_version, alpha_payload, stable_payload, *, test_code="fixture-code"):
+        import hashlib
+        from modules.app_update_services.sources import SourceRoute
+
+        routes = {}
+        if alpha_payload is not None:
+            routes["/alpha.json"] = (200, signed(alpha_payload))
+        else:
+            routes["/alpha.json"] = (404, b"not found")
+        if stable_payload is not None:
+            routes["/stable.json"] = (200, signed(stable_payload))
+        else:
+            routes["/stable.json"] = (404, b"not found")
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                status, body = routes.get(self.path, (404, b"not found"))
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{server.server_port}"
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                cfg = Path(tmp) / "channel.json"
+                cfg.write_text(json.dumps(dict(schema=1, enabled=True, manifest_url=base + "/cf", github_mirror=True)), encoding="utf-8")
+                checker = UpdateChecker(current_version, cfg, public_key=PUBLIC)
+                checker.test_code = test_code
+                result = []
+                loop = QEventLoop()
+                checker.completed.connect(lambda release, manual: (result.append(("ok", release, manual)), loop.quit()))
+                checker.failed.connect(lambda message, manual: (result.append(("failed", message, manual)), loop.quit()))
+                deadline = QTimer()
+                deadline.setSingleShot(True)
+                deadline.timeout.connect(loop.quit)
+                deadline.start(3000)
+                with patch("modules.app_update_services.checker.https_url", side_effect=lambda v: v), \
+                     patch("modules.app_update_services.sources.manifest_routes",
+                           return_value=[SourceRoute(base + "/alpha.json", NetworkChannel(CHANNEL_DIRECT, "GitHub"), "github")]), \
+                     patch("modules.app_update_services.sources.app_manifest",
+                           side_effect=lambda _plat, testing=False: base + ("/alpha.json" if testing else "/stable.json")):
+                    self.assertTrue(checker.check(manual=True))
+                    loop.exec()
+                deadline.stop()
+                checker.cancel()
+                checker.deleteLater()
+                APP.processEvents()
+                return result
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_tester_receives_newer_stable_on_github(self):
+        import hashlib
+        code_sha = hashlib.sha256(b"fixture-code").hexdigest()
+        alpha = dict(PAYLOAD, version="1.0.80_alpha", testing_code_sha256=code_sha)
+        stable = dict(PAYLOAD, version="1.2.0")
+        res = self._run_github_check("1.1.0", alpha, stable)
+        self.assertEqual(res[0][0], "ok")
+        self.assertEqual(res[0][1].version, "1.2.0")
+
+    def test_tester_receives_newer_alpha_over_stable_on_github(self):
+        import hashlib
+        code_sha = hashlib.sha256(b"fixture-code").hexdigest()
+        alpha = dict(PAYLOAD, version="1.2.1_alpha", testing_code_sha256=code_sha)
+        stable = dict(PAYLOAD, version="1.2.0")
+        res = self._run_github_check("1.2.0", alpha, stable)
+        self.assertEqual(res[0][0], "ok")
+        self.assertEqual(res[0][1].version, "1.2.1_alpha")
+
+    def test_tester_invalid_code_fails_closed_even_if_stable_newer(self):
+        import hashlib
+        code_sha = hashlib.sha256(b"other-code").hexdigest()
+        alpha = dict(PAYLOAD, version="1.0.80_alpha", testing_code_sha256=code_sha)
+        stable = dict(PAYLOAD, version="1.2.0")
+        res = self._run_github_check("1.1.0", alpha, stable)
+        self.assertEqual(res[0][0], "failed")
+
+    def test_tester_falls_back_to_alpha_when_stable_missing(self):
+        import hashlib
+        code_sha = hashlib.sha256(b"fixture-code").hexdigest()
+        alpha = dict(PAYLOAD, version="1.2.1_alpha", testing_code_sha256=code_sha)
+        res = self._run_github_check("1.2.0", alpha, None)
+        self.assertEqual(res[0][0], "ok")
+        self.assertEqual(res[0][1].version, "1.2.1_alpha")
 
 
 class PresenterTests(unittest.TestCase):
