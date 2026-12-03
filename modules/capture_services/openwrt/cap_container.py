@@ -1,4 +1,4 @@
-"""Streaming PCAPNG to classic nanosecond PCAP, preserving every packet byte.
+"""Streaming PCAPNG/PCAP to classic microsecond PCAP (0xa1b2c3d4), preserving every packet byte.
 
 Format references: IETF opsawg pcapng-04 and pcap-03 (fixed drafts).
 Metadata remains in the retained original. Ambiguous packet streams fail closed.
@@ -229,17 +229,18 @@ def convert_to_cap(source, destination, *, cancel_event=None, timeout=30, max_by
                 temporary = Path(output.name)
                 digest, count, linktype = hashlib.sha256(), 0, None
                 for link, nanos, original, data in _records(handle, check):
-                    seconds, fraction = divmod(nanos, 1000000000)
+                    micros = nanos // 1000
+                    seconds, fraction = divmod(micros, 1000000)
                     if not 0 <= seconds <= 0xffffffff:
                         raise ValueError("Timestamp outside classic CAP range.")
                     if linktype is None:
                         linktype = link
-                        output.write(struct.pack("<IHHIIII", 0xa1b23c4d, 2, 4, 0, 0, _MAX_PACKET, link))
+                        output.write(struct.pack("<IHHIIII", 0xa1b2c3d4, 2, 4, 0, 0, _MAX_PACKET, link))
                     if link != linktype:
                         raise ValueError("Mixed capture link types.")
                     output.write(struct.pack("<IIII", seconds, fraction, len(data), original))
                     output.write(data)
-                    _digest_record(digest, nanos, original, data)
+                    _digest_record(digest, micros * 1000, original, data)
                     count += 1
                 if not count:
                     raise ValueError("Capture contains no packets.")

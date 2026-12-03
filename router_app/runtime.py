@@ -39,8 +39,11 @@ class RouterRuntime(QObject):
         self.capture_service.network_prepare = self._startup_firewall_controller.prepare_connection
         self.app_updates = AppUpdatePresenter(version, self)
         QApplication.instance().routermanager_app_updates = self.app_updates
+        from modules.desktop_shell.cracker_update_presenter import CrackerUpdatePresenter
+        self.cracker_updates = CrackerUpdatePresenter(self)
         self.capture_service.activityChanged.connect(self._maybe_finish_exit)
         self.app_updates.activityChanged.connect(self._maybe_finish_exit)
+        self.cracker_updates.activityChanged.connect(self._maybe_finish_exit)
         self._startup_firewall_controller.activity_changed.connect(self._maybe_finish_exit)
         self._startup_firewall_controller.finished.connect(self._firewall_finished, Qt.QueuedConnection)
 
@@ -73,6 +76,7 @@ class RouterRuntime(QObject):
             self._desktop_shortcuts = DesktopShortcutPresenter(self)
             self._desktop_shortcuts.activityChanged.connect(self._maybe_finish_exit)
             self._desktop_shortcuts.startupFinished.connect(self.app_updates.window_ready, Qt.QueuedConnection)
+            self._desktop_shortcuts.startupFinished.connect(self.cracker_updates.window_ready, Qt.QueuedConnection)
         return self._desktop_shortcuts
 
     @property
@@ -123,6 +127,7 @@ class RouterRuntime(QObject):
         if self._desktop_shortcuts is not None:
             self._desktop_shortcuts.stop()
         self.app_updates.stop()
+        self.cracker_updates.stop()
         self.capture_service.shutdown()
         self._maybe_finish_exit()
 
@@ -130,7 +135,7 @@ class RouterRuntime(QObject):
         """\u670d\u52a1\u5b8c\u6210\u6e05\u7406\u540e\u624d\u91ca\u653e\u7a97\u53e3\uff0c\u65e0\u8f6e\u8be2\u6216\u5ef6\u65f6\u8865\u4e01\u3002"""
         if not self._exiting or self._ready_to_close:
             return
-        if (self.idle_blockers() or self.app_updates.active
+        if (self.idle_blockers() or self.app_updates.active or self.cracker_updates.active
                 or not self.capture_service._shutdown_started):
             return
         if not self._history_closed:

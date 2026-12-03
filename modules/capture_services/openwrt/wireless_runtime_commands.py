@@ -21,3 +21,16 @@ local function wireless_loaded(c,rs,section)
  return true
 end
 '''
+
+STA_AUTH_STATUS = r'''
+local function sta_auth_status(iface)
+ local bss=optional("wpa_supplicant","bss_info",{iface=iface})
+ local state=type(bss.wpa_state)=="string" and bss.wpa_state~="" and bss.wpa_state or nil
+ local bssid=type(bss.bssid)=="string" and bss.bssid~="" and bss.bssid or nil
+ if state then return state,bssid,false end
+ local text=read("wpa_cli -i "..q(iface).." status")
+ state=text:match("\nwpa_state=([^\r\n]+)") or text:match("^wpa_state=([^\r\n]+)")
+ bssid=text:match("\nbssid=([^\r\n]+)") or text:match("^bssid=([^\r\n]+)")
+ return state,bssid,state==nil
+end
+'''

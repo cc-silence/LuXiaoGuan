@@ -35,6 +35,7 @@ class RouterSettings(QFrame):
         self.nav_panel.add_spacing()
         self.nav_panel.add_section(DISPLAY_NAME)
         self.nav_panel.add_button("\u5728\u7ebf\u66f4\u65b0", ":/icons/images/icons/cil-reload.png")
+        self.nav_panel.add_button("\u8dd1\u5305\u8f6f\u4ef6\u66f4\u65b0", ":/icons/images/icons/cil-cloud-download.png")
         self.nav_panel.add_stretch()
         self.content_layout.addWidget(self.nav_panel)
         right = QVBoxLayout()
@@ -76,12 +77,19 @@ class RouterSettings(QFrame):
         from modules.settings_pages.desktop_shortcut_section import DesktopShortcutSection
         self.desktop_shortcut_section = DesktopShortcutSection(owner.runtime.desktop_shortcuts, container)
         layout.addWidget(self.desktop_shortcut_section)
+        layout.addWidget(create_separator(container))
+        from modules.settings_pages.diagnostic_log_section import DiagnosticLogSection
+        self.diagnostic_log_section = DiagnosticLogSection(owner.runtime, container)
+        layout.addWidget(self.diagnostic_log_section)
         layout.addStretch()
         self.pages.addWidget(appearance)
         self.proxy_config_manager = ProxyConfigManager()
         self.pages.addWidget(build_proxy_page(self, immediate=True))
         self.update_page = AppUpdatePage(owner.runtime.app_updates, self.pages)
         self.pages.addWidget(self.update_page)
+        from modules.settings_pages.cracker_update_page import CrackerUpdatePage
+        self.cracker_update_page = CrackerUpdatePage(owner.runtime.cracker_updates, self.pages)
+        self.pages.addWidget(self.cracker_update_page)
         for combo in (self.ui_scale_combo, self.ui_font_combo, self.close_button_action_combo):
             combo.currentIndexChanged.connect(self._apply_settings)
         self.sync_appearance()

@@ -41,7 +41,7 @@ SAFE_VALUES["operation"] |= ACTIONS | {"configuration_apply", "wireless_readines
 SAFE_VALUES["stage"] |= {"queue","progress","preflight","commit","download","publish","reboot","validation","connect","capabilities","session","stage","apply","verify","confirm","rollback","restore_verify","discard","finish"}
 SAFE_VALUES["reason"] |= {"accepted","unchanged","reply_lost","verified","verification_false","native_rpc_error","exception","restored","restore_unconfirmed","renewal_busy",
     "saved_values","runtime_missing","runtime_pending","runtime_up","runtime_proto","runtime_device","runtime_ipv4","runtime_ipv4_mask","runtime_gateway4","runtime_gateway6","runtime_ipv6","runtime_old_ipv6","runtime_prefix6","runtime_invalid"}
-SAFE_VALUES["reason"] |= {"wireless_interface_pending","wireless_configuration_pending","wireless_identity_pending","wireless_ap_pending","wireless_association_pending","wireless_runtime_pending", "wireless_config_disabled"}
+SAFE_VALUES["reason"] |= {"wireless_interface_pending","wireless_configuration_pending","wireless_identity_pending","wireless_ap_pending","wireless_association_pending","wireless_runtime_pending","wireless_config_disabled","wireless_supplicant_unavailable","wireless_bridge_downstream_pending","wireless_bridge_upstream_pending","wireless_wds_bridge_pending","wireless_relayd_pending","network_interface_pending"}
 SAFE_VALUES["reason"] |= {"wireless_config_"+key for key in ("mode","ssid","encryption","key","macaddr","channel","htmode","country","txpower")}
 from modules.platform_services.network_diagnostics import STAGES as NETWORK_STAGES, REASONS as NETWORK_REASONS, NUMBERS as NETWORK_NUMBERS
 SAFE_VALUES["stage"] |= NETWORK_STAGES

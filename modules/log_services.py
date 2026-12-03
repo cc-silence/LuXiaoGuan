@@ -361,7 +361,12 @@ def export_logs(destination, category, entries, masker=None, references=(), omit
 
 
 def log_category_label(category):
-    labels = {'auto-capture': '\u81ea\u52a8\u6293\u5305', 'router-login': '\u8def\u7531\u5668\u767b\u5f55', 'router-dependencies': '\u4f9d\u8d56\u7ba1\u7406'}
+    labels = {
+        'auto-capture': '\u81ea\u52a8\u6293\u5305',
+        'router-login': '\u8def\u7531\u5668\u767b\u5f55',
+        'router-dependencies': '\u4f9d\u8d56\u7ba1\u7406',
+        'crash-diagnostics': '\u8bca\u65ad\u65e5\u5fd7',
+    }
     return labels.get(category, str(category))
 
 

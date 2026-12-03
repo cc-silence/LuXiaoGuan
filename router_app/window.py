@@ -165,9 +165,9 @@ class RouterWindow(FramelessDialog):
             from modules.common_widgets.common_dialogs import MessageDialog
             MessageDialog("\u4fdd\u5b58\u5931\u8d25", str(exc), self).exec()
 
-    def openSettingsWindow(self, update=False):
+    def openSettingsWindow(self, update=False, cracker_update=False):
         """\u5ef6\u8fdf\u521b\u5efa\u8bbe\u7f6e\u7a97\u53e3\uff0c\u5173\u95ed\u540e\u91ca\u653e\u63a7\u4ef6\u548c\u8ba2\u9605\u3002"""
-        self.navigation.show_settings(update=update)
+        self.navigation.show_settings(update=update, cracker_update=cracker_update)
 
     def dispose(self):
         """\u4ec5\u5728\u540e\u53f0\u6536\u5c3e\u5b8c\u6210\u540e\u65ad\u5f00\u9875\u9762\u8ba2\u9605\u3002"""

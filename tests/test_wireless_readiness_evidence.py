@@ -102,6 +102,24 @@ class ReadinessEvidenceTests(unittest.TestCase):
         self.assertFalse(dialog.cancel_button.isEnabled())
         self.assertTrue(dialog.running)
 
+    def test_granular_supplicant_and_bridge_reasons_are_preserved_in_diagnostics(self):
+        reasons=(
+            "wireless_supplicant_unavailable",
+            "wireless_bridge_downstream_pending",
+            "wireless_bridge_upstream_pending",
+            "wireless_wds_bridge_pending",
+            "wireless_relayd_pending",
+            "network_interface_pending",
+        )
+        for reason in reasons:
+            with self.subTest(reason=reason):
+                journal=OperationDiagnostics()
+                evidence=WirelessReadinessEvidence(journal,"sta","5g")
+                with evidence.observing():
+                    evidence.sample({"ready":False,"reason":reason})
+                exported=sanitized_operation_evidence(journal.snapshot(),SimpleNamespace(text=lambda v:v))
+                self.assertEqual(exported["configuration"][-1]["reason"],reason)
+
 
 @unittest.skipUnless(LuaRuntime,"Lua unavailable")
 class NativeReadinessObservationTests(unittest.TestCase):
@@ -138,3 +156,61 @@ class NativeReadinessObservationTests(unittest.TestCase):
                     self.assertTrue(value["interface_present"])
                     self.assertNotIn("ssid",value)
                     self.assertNotIn("key",value)
+
+    def _sta_device(self, profile_series="24.10"):
+        device=VersionDevice(next(p for p in PROFILES if p["series"]==profile_series))
+        device.config["wireless"]["uplink"]={
+            ".type":"wifi-iface","device":"radio7","mode":"sta","ssid":"Upstream",
+            "encryption":"psk2","key":"secret-key","network":"wwan",
+        }
+        return device
+
+    def test_sta_status_prefers_native_bss_info_when_wpa_cli_is_empty(self):
+        device=self._sta_device("24.10")
+        original_call=device.call
+        def call(obj,method,args):
+            if obj=="wpa_supplicant" and method=="bss_info":
+                return device.wrap({"wpa_state":"COMPLETED","bssid":"aa:bb:cc:dd:ee:ff","ssid":"Upstream"}),None
+            return original_call(obj,method,args)
+        device.lua.globals().bridge_call=call
+        device.lua.globals().bridge_read=lambda cmd: ""
+        value=json.loads(device.execute(dict(action="status",radio="radio7",section="uplink",mode="sta",bridge_mode="routed")))["result"]
+        self.assertTrue(value["ready"])
+        self.assertEqual(value["bssid"],"aa:bb:cc:dd:ee:ff")
+
+    def test_sta_status_native_connecting_reports_association_pending_without_wpa_cli(self):
+        device=self._sta_device("24.10")
+        original_call=device.call
+        def call(obj,method,args):
+            if obj=="wpa_supplicant" and method=="bss_info":
+                return device.wrap({"wpa_state":"4WAY_HANDSHAKE","bssid":"aa:bb:cc:dd:ee:ff"}),None
+            return original_call(obj,method,args)
+        device.lua.globals().bridge_call=call
+        cli_calls=[]
+        def read(cmd):
+            if cmd.startswith("wpa_cli"):
+                cli_calls.append(cmd)
+            return ""
+        device.lua.globals().bridge_read=read
+        value=json.loads(device.execute(dict(action="status",radio="radio7",section="uplink",mode="sta",bridge_mode="routed")))["result"]
+        self.assertFalse(value["ready"])
+        self.assertEqual(value["reason"],"wireless_association_pending")
+        self.assertEqual(cli_calls,[])
+
+    def test_sta_status_falls_back_to_wpa_cli_and_reports_unavailable_when_both_missing(self):
+        device=self._sta_device("23.05")
+        original_call=device.call
+        def call(obj,method,args):
+            if obj=="wpa_supplicant" and method=="bss_info":
+                return None,3
+            return original_call(obj,method,args)
+        device.lua.globals().bridge_call=call
+        device.lua.globals().bridge_read=lambda cmd: "wpa_state=COMPLETED\nbssid=11:22:33:44:55:66\n" if cmd.startswith("wpa_cli") else ""
+        ok=json.loads(device.execute(dict(action="status",radio="radio7",section="uplink",mode="sta",bridge_mode="routed")))["result"]
+        self.assertTrue(ok["ready"])
+        self.assertEqual(ok["bssid"],"11:22:33:44:55:66")
+
+        device.lua.globals().bridge_read=lambda cmd: ""
+        missing=json.loads(device.execute(dict(action="status",radio="radio7",section="uplink",mode="sta",bridge_mode="routed")))["result"]
+        self.assertFalse(missing["ready"])
+        self.assertEqual(missing["reason"],"wireless_supplicant_unavailable")

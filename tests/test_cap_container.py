@@ -58,7 +58,8 @@ class CapContainerTests(unittest.TestCase):
     def test_nanos_and_signed_offset(self):
         options = struct.pack("<HHB3x", 9, 1, 9)+struct.pack("<HHq", 14, 8, 2)
         records = self.convert(ng(timestamp=1234567891, options=options))
-        self.assertEqual(records[0][1], 3234567891)
+        self.assertEqual(records[0][1], 3234567000)
+        self.assertEqual(self.dest.read_bytes()[:4], b"\xd4\xc3\xb2\xa1")
 
     def test_binary_resolution(self):
         options = struct.pack("<HHB3x", 9, 1, 0x80|10)
@@ -108,7 +109,9 @@ class CapContainerTests(unittest.TestCase):
                 blob = struct.pack(endian+"IHHIIII", magic, 2, 4, 0, 0, 65535, 105)
                 blob += struct.pack(endian+"IIII", 5, 123, 3, 4)+b"abc"
                 records = self.convert(blob)
-                self.assertEqual(records[0], (105, 5000000000+123*(1000000000//scale), 4, b"abc"))
+                expected_ns = ((5 * 1000000000 + 123 * (1000000000 // scale)) // 1000) * 1000
+                self.assertEqual(records[0], (105, expected_ns, 4, b"abc"))
+                self.assertEqual(self.dest.read_bytes()[:4], b"\xd4\xc3\xb2\xa1")
                 self.dest.unlink()
 
     def test_raw_naming_follows_magic_not_suffix(self):

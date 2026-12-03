@@ -4,6 +4,20 @@ from PySide6.QtCore import QObject, QThread, Qt, Slot
 from .task_worker import CaptureTaskWorker
 
 
+class _CaptureTaskThread(QThread):
+    """Run CaptureTaskWorker in a worker OS thread without cross-thread QObject deletion."""
+
+    def __init__(self, worker, parent=None):
+        super().__init__(parent)
+        self._worker = worker
+
+    def run(self):
+        worker = self._worker
+        self._worker = None
+        if worker is not None:
+            worker.run()
+
+
 class CaptureTaskCompletion(QObject):
     """暂存一个任务的结果，不在 worker 仍在收尾时调用业务回调。
 
@@ -72,8 +86,12 @@ class CaptureTaskCompletion(QObject):
             finally:
                 # Modal result handlers may process deferred deletions before returning.
                 # Keep the finished QThread valid until its registry entry is released.
-                self._thread.deleteLater()
+                thread = self._thread
                 self._thread = None
+                if thread is not None:
+                    if hasattr(thread, "wait"):
+                        thread.wait()
+                    thread.deleteLater()
                 self.deleteLater()
 
 
@@ -84,28 +102,25 @@ def start_capture_task(owner, session_id, operation, cancel_event,
     进度和消息仍实时发送；终局结果仅由线程结束信号触发。
     不阻塞主线程，不使用计时器、轮询或强制终止。
     """
-    thread = QThread(owner)
-    worker = completion = None
+    worker = CaptureTaskWorker(
+        operation, cancel_event,
+        progress_enabled=progress is not None,
+        message_enabled=message is not None,
+    )
+    thread = _CaptureTaskThread(worker, owner)
+    worker.setParent(thread)
+    completion = None
     try:
-        worker = CaptureTaskWorker(
-            operation, cancel_event,
-            progress_enabled=progress is not None,
-            message_enabled=message is not None,
-        )
         completion = CaptureTaskCompletion(owner, session_id, success, failure, thread)
         # 服务保留 thread/worker 强引用；thread 同时持有交接对象直到收尾。
         thread._capture_completion = completion
-        worker.moveToThread(thread)
-        thread.started.connect(worker.run)
         worker.progressChanged.connect(completion.configuration_progress, Qt.QueuedConnection)
         worker.succeeded.connect(completion.succeeded, Qt.QueuedConnection)
         worker.failed.connect(completion.failed, Qt.QueuedConnection)
         if progress is not None:
-            worker.progressChanged.connect(progress)
+            worker.progressChanged.connect(progress, Qt.QueuedConnection)
         if message is not None:
-            worker.messageChannel.connect(message)
-        worker.finished.connect(thread.quit)
-        worker.finished.connect(worker.deleteLater)
+            worker.messageChannel.connect(message, Qt.QueuedConnection)
         thread.finished.connect(completion.publish, Qt.QueuedConnection)
         owner._openwrt_workers[session_id] = (thread, worker)
         thread.start()
@@ -114,9 +129,9 @@ def start_capture_task(owner, session_id, operation, cancel_event,
             # No worker event loop started: deferred deletion cannot run there.
             from shiboken6 import delete, isValid
             owner._openwrt_workers.pop(session_id, None)
-            for resource in (worker, completion):
-                if resource is not None and isValid(resource):
-                    delete(resource)
+            thread._worker = None
+            if completion is not None and isValid(completion):
+                delete(completion)
             thread.deleteLater()
         raise
 

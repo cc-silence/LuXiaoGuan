@@ -10,6 +10,7 @@ from .station_identity_commands import STATION_IDENTITY
 from .router_policy_files import FILES_LUA
 from .initial_reconnect_commands import INITIAL_RECONNECT
 from .wireless_capabilities import CAPABILITIES_LUA
+from .wireless_runtime_commands import STA_AUTH_STATUS
 
 CONFIGS = ("system", "network", "wireless", "firewall", "dhcp", "dropbear", "uhttpd", "luci", "fstab")
 FILES = ("/www/index.html", "/etc/rc.button/failsafe", "/etc/init.d/luxiaoguan-wifi-policy")
@@ -38,6 +39,7 @@ local function optional(object,method,args)
  local value,err=bus:call(object,method,args or {})
  return not err and type(value)=="table" and value or {}
 end
+__STA_AUTH_STATUS__
 local function fields(s,keys)
  local out={}
  for _,key in ipairs(keys) do
@@ -120,8 +122,7 @@ local function snapshot()
     if name(iface.section) and type(iface.ifname)=="string" and optional("network.device","status",{name=iface.ifname}).up==true then
      out.runtime.active[#out.runtime.active+1]=iface.section
      if c:get("wireless",iface.section,"mode")=="sta" then
-      local text=read("wpa_cli -i "..q(iface.ifname).." status")
-      local state=text:match("\nwpa_state=([^\r\n]+)") or text:match("^wpa_state=([^\r\n]+)")
+      local state=sta_auth_status(iface.ifname)
       if state then out.runtime.association_known[#out.runtime.association_known+1]=iface.section end
       if state=="COMPLETED" then out.runtime.associated[#out.runtime.associated+1]=iface.section end
      end
@@ -348,7 +349,7 @@ local ok,result=pcall(run)
 if bus then bus:close() end
 io.write(json.stringify(ok and {ok=true,result=result} or {ok=false,code=type(result)=="table" and result.code or "internal",backup_dir=type(result)=="table" and result.backup_dir or nil,cleanup_failed=type(result)=="table" and result.cleanup_failed or nil}))
 '''
-BOOT = BOOT.replace("__INITIAL_RECONNECT__",INITIAL_RECONNECT).replace("__CHECKED_APPLY__",CHECKED_APPLY).replace("__CHECKED_ACTIONS__",CHECKED_ACTIONS).replace("__AP_HELPERS__",CAPABILITIES_LUA.replace("__DEVICE_OPTIONS__","").replace("__INTERFACE_OPTIONS__","")).replace("__FILES_LUA__",FILES_LUA).replace("__PENDING__",PENDING).replace("__SAVE__",SAVE_ONLY).replace("__IDENTITY__",IDENTITY+STATION_IDENTITY).replace("__CONFIGS__", "{" + ",".join(json.dumps(c) for c in CONFIGS) + "}").replace("__FILES__", "{" + ",".join(json.dumps(p) for p in FILES) + "}")
+BOOT = BOOT.replace("__INITIAL_RECONNECT__",INITIAL_RECONNECT).replace("__CHECKED_APPLY__",CHECKED_APPLY).replace("__CHECKED_ACTIONS__",CHECKED_ACTIONS).replace("__AP_HELPERS__",CAPABILITIES_LUA.replace("__DEVICE_OPTIONS__","").replace("__INTERFACE_OPTIONS__","")).replace("__FILES_LUA__",FILES_LUA).replace("__PENDING__",PENDING).replace("__SAVE__",SAVE_ONLY).replace("__IDENTITY__",IDENTITY+STATION_IDENTITY).replace("__STA_AUTH_STATUS__",STA_AUTH_STATUS).replace("__CONFIGS__", "{" + ",".join(json.dumps(c) for c in CONFIGS) + "}").replace("__FILES__", "{" + ",".join(json.dumps(p) for p in FILES) + "}")
 
 
 def policy_command(action, lua_bin="lua", **values):

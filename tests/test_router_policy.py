@@ -305,3 +305,28 @@ class PolicyTests(unittest.TestCase):
             backup.return_value.export.side_effect=RuntimeError("disk full")
             with self.assertRaisesRegex(RuntimeError,"disk full"):self.p.apply(plan,"C:/backup.tar.gz",None,self.cancel,Mock())
         self.assertFalse(self.d.commits)
+
+    def test_snapshot_sta_association_prefers_native_bss_info_and_falls_back_to_wpa_cli(self):
+        self.d.config["wireless"]["uplink"]={".type":"wifi-iface","device":"radio0","mode":"sta","ssid":"Up","network":"wwan"}
+        self.d.config["network"]["wwan"]={".type":"interface","proto":"dhcp"}
+        original_read=self.d.lua.globals().bridge_read
+        self.d.lua.globals().bridge_read=lambda cmd: "" if cmd.startswith("wpa_cli") else original_read(cmd)
+        original_call=self.d.call
+        def call_bss(obj,method,args):
+            if obj=="wpa_supplicant" and method=="bss_info":
+                return self.d.wrap({"wpa_state":"COMPLETED","bssid":"aa:bb:cc:dd:ee:ff"}),None
+            return original_call(obj,method,args)
+        self.d.lua.globals().bridge_call=call_bss
+        snap=self.p.read(self.cancel)
+        self.assertIn("uplink",snap["runtime"]["association_known"])
+        self.assertIn("uplink",snap["runtime"]["associated"])
+
+        def call_no_bss(obj,method,args):
+            if obj=="wpa_supplicant" and method=="bss_info":
+                return None,3
+            return original_call(obj,method,args)
+        self.d.lua.globals().bridge_call=call_no_bss
+        self.d.lua.globals().bridge_read=lambda cmd: "wpa_state=COMPLETED\nbssid=11:22:33:44:55:66\n" if cmd.startswith("wpa_cli") else original_read(cmd)
+        snap_cli=self.p.read(self.cancel)
+        self.assertIn("uplink",snap_cli["runtime"]["association_known"])
+        self.assertIn("uplink",snap_cli["runtime"]["associated"])

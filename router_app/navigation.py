@@ -164,7 +164,7 @@ class RouterNavigation(QWidget):
             openwrt_tab.show_page(key)
         self.refresh()
 
-    def show_settings(self, update=False):
+    def show_settings(self, update=False, cracker_update=False):
         """Switch to one embedded settings page; keep the router page resident."""
         if self.settings_controller is None:
             from .settings import RouterSettings
@@ -174,7 +174,9 @@ class RouterNavigation(QWidget):
             controller.finished.connect(self._settings_finished)
             self.stack.addWidget(controller)
         controller = self.settings_controller
-        if update:
+        if cracker_update:
+            controller.pages.setCurrentIndex(3)
+        elif update:
             controller.pages.setCurrentIndex(2)
         controller.sync_appearance()
         self.stack.setCurrentWidget(controller)
