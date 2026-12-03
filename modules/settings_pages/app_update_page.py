@@ -4,7 +4,7 @@ from modules.release_identity import DISPLAY_NAME
 from PySide6.QtWidgets import QApplication,QHBoxLayout,QLabel,QLineEdit,QTextEdit,QWidget,QVBoxLayout
 from modules.common_widgets.combo_box import CommonComboBox
 from modules.common_widgets.rounded_progress_bar import RoundedProgressBar
-from .settings_widgets import create_hint_label,create_settings_button,create_settings_scroll_page,create_settings_section_title,create_tool_button,get_settings_tool_icon
+from .settings_widgets import create_hint_label,create_settings_button,create_settings_content_panel,create_settings_scroll_page,create_settings_section_title
 
 
 def download_size(value):
@@ -22,29 +22,34 @@ class AppUpdatePage(QWidget):
         outer=QVBoxLayout(self);outer.setContentsMargins(0,0,0,0)
         page,container,layout=create_settings_scroll_page(self);outer.addWidget(page)
         layout.addWidget(create_settings_section_title(DISPLAY_NAME + " \u66f4\u65b0",container))
-        self.version_label=QLabel(container);self.version_label.setTextFormat(Qt.PlainText);layout.addWidget(self.version_label)
-        self.status_label=QLabel(container);self.status_label.setTextFormat(Qt.PlainText);self.status_label.setWordWrap(True);layout.addWidget(self.status_label)
-        self.checked_label=create_hint_label("",container);layout.addWidget(self.checked_label)
-        self.plan_label=create_hint_label("",container);self.plan_label.setTextFormat(Qt.PlainText);layout.addWidget(self.plan_label)
-        self.progress_bar=RoundedProgressBar(container);self.progress_bar.setObjectName("taskDialogProgressBar")
-        self.progress_bar.setTextVisible(False);layout.addWidget(self.progress_bar)
-        self.progress_label=QLabel(container);layout.addWidget(self.progress_label)
+        cards=QHBoxLayout();cards.setContentsMargins(0,0,0,0);cards.setSpacing(12)
+        self.update_card,update_layout=create_settings_content_panel(container)
+        update_layout.addWidget(create_settings_section_title("\u66f4\u65b0\u72b6\u6001",self.update_card))
+        self.version_label=QLabel(self.update_card);self.version_label.setTextFormat(Qt.PlainText);update_layout.addWidget(self.version_label)
+        self.status_label=QLabel(self.update_card);self.status_label.setTextFormat(Qt.PlainText);self.status_label.setWordWrap(True);update_layout.addWidget(self.status_label)
+        self.checked_label=create_hint_label("",self.update_card);update_layout.addWidget(self.checked_label)
+        self.plan_label=create_hint_label("",self.update_card);self.plan_label.setTextFormat(Qt.PlainText);update_layout.addWidget(self.plan_label)
+        self.progress_bar=RoundedProgressBar(self.update_card);self.progress_bar.setObjectName("taskDialogProgressBar")
+        self.progress_bar.setTextVisible(False);update_layout.addWidget(self.progress_bar)
+        self.progress_label=QLabel(self.update_card);update_layout.addWidget(self.progress_label)
         row=QHBoxLayout()
-        self.check_button=create_settings_button("\u68c0\u67e5\u66f4\u65b0",container,"primary")
-        self.download_button=create_settings_button("\u4e0b\u8f7d\u66f4\u65b0",container,"secondary")
-        self.cancel_button=create_settings_button("\u53d6\u6d88\u4e0b\u8f7d",container,"secondary")
+        self.check_button=create_settings_button("\u68c0\u67e5\u66f4\u65b0",self.update_card,"primary")
+        self.download_button=create_settings_button("\u4e0b\u8f7d\u66f4\u65b0",self.update_card,"secondary")
+        self.cancel_button=create_settings_button("\u53d6\u6d88\u4e0b\u8f7d",self.update_card,"secondary")
         self.check_button.clicked.connect(self._check);self.download_button.clicked.connect(self._download)
         self.cancel_button.clicked.connect(self._cancel)
         for button in (self.check_button,self.download_button,self.cancel_button):row.addWidget(button)
         row.addStretch()
-        self.export_log_button=create_settings_button("\u5bfc\u51fa\u65e5\u5fd7",container,"secondary")
+        self.export_log_button=create_settings_button("\u5bfc\u51fa\u65e5\u5fd7",self.update_card,"secondary")
         self.export_log_button.clicked.connect(self._export_logs)
-        row.addWidget(self.export_log_button);layout.addLayout(row)
-        self.export_hint=create_hint_label("",container)
-        self.export_hint.setTextFormat(Qt.PlainText);self.export_hint.hide();layout.addWidget(self.export_hint)
+        row.addWidget(self.export_log_button)
+        self.export_hint=create_hint_label("",self.update_card)
+        self.export_hint.setTextFormat(Qt.PlainText);self.export_hint.hide();update_layout.addWidget(self.export_hint)
         if presenter is not None:presenter.log_exporter.changed.connect(self._refresh_export)
         self._refresh_export()
-        self.package_link_area=QWidget(container)
+        self.package_link_area=QWidget(self.update_card)
+        # 纯容器不绘制自己的底色，由 settingsCardBody 规则保持透明，避免在卡片上盖出浅色块。
+        self.package_link_area.setObjectName("settingsCardBody")
         package_layout=QVBoxLayout(self.package_link_area);package_layout.setContentsMargins(0,0,0,0)
         package_layout.addWidget(create_hint_label("\u5b8c\u6574\u5305\u4e0b\u8f7d\u94fe\u63a5\uff1a\u8f6f\u4ef6\u5185\u4e0b\u8f7d\u5931\u8d25\u65f6\uff0c\u53ef\u590d\u5236\u5230\u6d4f\u89c8\u5668\u4e0b\u8f7d\u3002",self.package_link_area))
         package_row=QHBoxLayout()
@@ -54,7 +59,39 @@ class AppUpdatePage(QWidget):
         self.copy_package_link_button=create_settings_button("\u590d\u5236\u94fe\u63a5",self.package_link_area,"secondary")
         self.copy_package_link_button.clicked.connect(self._copy_package_link)
         package_row.addWidget(self.package_link,1);package_row.addWidget(self.copy_package_link_button)
-        package_layout.addLayout(package_row);layout.addWidget(self.package_link_area)
+        package_layout.addLayout(package_row);update_layout.addWidget(self.package_link_area)
+        # 操作行固定在卡片底部，与右侧内测按钮行保持同一高度。
+        update_layout.addStretch(1)
+        update_layout.addLayout(row)
+        cards.addWidget(self.update_card,3)
+        self.test_card,test_layout=create_settings_content_panel(container)
+        title_row=QHBoxLayout();title_row.setContentsMargins(0,0,0,0);title_row.setSpacing(8)
+        title_row.addWidget(create_settings_section_title("\u5185\u6d4b\u7801",self.test_card))
+        # 内测状态紧跟标题右侧，避免单独占一行拉高卡片。
+        self.access_hint=create_hint_label("",self.test_card)
+        title_row.addWidget(self.access_hint,1)
+        test_layout.addLayout(title_row)
+        code_row=QHBoxLayout()
+        self.test_code_input=QLineEdit(self.test_card);self.test_code_input.setObjectName("settingsLineEdit")
+        self.test_code_input.setEchoMode(QLineEdit.Password);self.test_code_input.setMaxLength(96)
+        self.test_code_input.setPlaceholderText("\u8f93\u5165\u5185\u6d4b\u7801\uff0c\u63a5\u6536 alpha / beta \u66f4\u65b0")
+        self.test_code_input.setText(presenter.checker.test_code if presenter else "")
+        code_row.addWidget(self.test_code_input,1)
+        self.test_code_visibility_button=create_settings_button("\u663e\u793a",self.test_card,"secondary")
+        self.test_code_visibility_button.clicked.connect(self._toggle_test_code_visibility)
+        code_row.addWidget(self.test_code_visibility_button)
+        test_layout.addLayout(code_row)
+        access_row=QHBoxLayout()
+        self.test_code_button=create_settings_button("\u4fdd\u5b58\u5e76\u9a8c\u8bc1",self.test_card,"primary")
+        self.leave_test_button=create_settings_button("\u9000\u51fa\u5185\u6d4b",self.test_card,"secondary")
+        self.test_code_button.clicked.connect(lambda:self.presenter and self.presenter.set_test_code(self.test_code_input.text(),self))
+        self.test_code_input.returnPressed.connect(self.test_code_button.click)
+        self.leave_test_button.clicked.connect(self._leave_testing)
+        access_row.addWidget(self.test_code_button,1);access_row.addWidget(self.leave_test_button,1)
+        test_layout.addStretch(1)
+        test_layout.addLayout(access_row)
+        cards.addWidget(self.test_card,2)
+        layout.addLayout(cards)
         self.view_mode=CommonComboBox(container)
         self.view_mode.addItems(["\u672c\u6b21\u5168\u90e8\u66f4\u65b0\u8bf4\u660e","\u6240\u6709\u5386\u53f2\u7248\u672c"])
         self.view_mode.currentIndexChanged.connect(self.refresh);layout.addWidget(self.view_mode)
@@ -62,26 +99,6 @@ class AppUpdatePage(QWidget):
         from modules.ui_scale_manager import UiScaleManager
         UiScaleManager.for_widget(parent).bind_metrics(self.notes,min_height=150)
         layout.addWidget(self.notes,1)
-        self.hint=create_hint_label("\u5728\u8f6f\u4ef6\u5185\u4e0b\u8f7d\u5b8c\u6574\u5b89\u88c5\u5305\uff0c\u6821\u9a8c\u6210\u529f\u540e\uff0c\u7b49\u5f85\u4f60\u70b9\u51fb\u201c\u91cd\u542f\u5e76\u5b89\u88c5\u66f4\u65b0\u201d\u3002\u4fdd\u7559\u7528\u6237\u914d\u7f6e\u548c\u6570\u636e\uff0c\u5b89\u88c5\u5931\u8d25\u4f1a\u56de\u6eda\u3002",container)
-        layout.addWidget(self.hint)
-        access_row=QHBoxLayout()
-        self.test_code_input=QLineEdit(container);self.test_code_input.setObjectName("settingsLineEdit")
-        self.test_code_input.setEchoMode(QLineEdit.Password);self.test_code_input.setMaxLength(96)
-        self.test_code_input.setPlaceholderText("\u8f93\u5165\u5185\u6d4b\u7801\uff0c\u63a5\u6536 alpha / beta \u66f4\u65b0")
-        self.test_code_input.setText(presenter.checker.test_code if presenter else "")
-        self.test_code_toggle=create_tool_button(":/icons/images/icons/cil-low-vision.png",container)
-        self.test_code_toggle.setToolTip("\u663e\u793a\u5185\u6d4b\u7801")
-        self.test_code_toggle.setCheckable(True)
-        self.test_code_toggle.setAccessibleName("\u663e\u793a\u6216\u9690\u85cf\u5185\u6d4b\u7801")
-        self.test_code_toggle.toggled.connect(self._toggle_test_code)
-        self.test_code_button=create_settings_button("\u4fdd\u5b58\u5e76\u9a8c\u8bc1",container,"secondary")
-        self.leave_test_button=create_settings_button("\u9000\u51fa\u5185\u6d4b",container,"secondary")
-        self.test_code_button.clicked.connect(lambda:self.presenter and self.presenter.set_test_code(self.test_code_input.text(),self))
-        self.test_code_input.returnPressed.connect(self.test_code_button.click)
-        self.leave_test_button.clicked.connect(self._leave_testing)
-        access_row.addWidget(self.test_code_input,1);access_row.addWidget(self.test_code_toggle);access_row.addWidget(self.test_code_button);access_row.addWidget(self.leave_test_button)
-        layout.addLayout(access_row)
-        self.access_hint=create_hint_label("",container);layout.addWidget(self.access_hint)
         if presenter is not None:presenter.stateChanged.connect(self.refresh)
         self.refresh()
 
@@ -107,23 +124,24 @@ class AppUpdatePage(QWidget):
         self.export_hint.setText(exporter.message if exporter else "")
         self.export_hint.setVisible(bool(exporter and exporter.message))
 
-    def _toggle_test_code(self, visible):
-        self.test_code_input.setEchoMode(QLineEdit.Normal if visible else QLineEdit.Password)
-        from modules.dialog_theme import detect_light_theme
-        icon_path=":/icons/images/icons/cil-lock-locked.png" if visible else ":/icons/images/icons/cil-low-vision.png"
-        self.test_code_toggle.setProperty("iconPath",icon_path)
-        self.test_code_toggle.setIcon(get_settings_tool_icon(icon_path,detect_light_theme(self)))
-        self.test_code_toggle.setToolTip("\u9690\u85cf\u5185\u6d4b\u7801" if visible else "\u663e\u793a\u5185\u6d4b\u7801")
+    def _toggle_test_code_visibility(self):
+        """切换内测码明文显示；按钮文字表示点击后能做什么。"""
+        showing = self.test_code_input.echoMode() == QLineEdit.Normal
+        self.test_code_input.setEchoMode(QLineEdit.Password if showing else QLineEdit.Normal)
+        self.test_code_visibility_button.setText("\u663e\u793a" if showing else "\u9690\u85cf")
 
     def hideEvent(self,event):
-        self.test_code_toggle.setChecked(False)
+        # 页面隐藏时回到密文状态，避免再次打开设置直接露出内测码。
+        self.test_code_input.setEchoMode(QLineEdit.Password)
+        self.test_code_visibility_button.setText("\u663e\u793a")
         feedback=getattr(self,"_copy_feedback",None)
         if feedback is not None:feedback.hide()
         super().hideEvent(event)
 
     def _leave_testing(self):
-        self.test_code_toggle.setChecked(False)
         self.test_code_input.clear()
+        self.test_code_input.setEchoMode(QLineEdit.Password)
+        self.test_code_visibility_button.setText("\u663e\u793a")
         if self.presenter:self.presenter.set_test_code("",self)
 
     def _apply_progress_style(self):

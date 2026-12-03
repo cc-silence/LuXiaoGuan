@@ -391,6 +391,12 @@ QFrame#settingsContentPanel QScrollArea {
 	border: none;
 }
 
+/* 卡片内文字和纯容器保持透明，避免全局滚动区底色盖住卡片背景。 */
+QFrame#settingsContentPanel QLabel,
+QFrame#settingsContentPanel QWidget#settingsCardBody {
+	background-color: transparent;
+}
+
 /* 常用设置网格为避免列数跳动会预留自动隐藏滚动条槽位，槽位背景必须与网格面板一致。 */
 QScrollArea#quickSettingsGridScrollArea,
 QScrollArea#quickSettingsGridScrollArea::viewport {

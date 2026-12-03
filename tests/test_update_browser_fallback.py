@@ -5,7 +5,7 @@ from configparser import ConfigParser
 import unittest
 from unittest.mock import patch
 from PySide6.QtCore import QObject
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication,QLabel,QLineEdit,QScrollArea
 from tests.test_app_updates import signed,PUBLIC
 from modules.app_update_services.manifest import verify_manifest
 from modules.desktop_shell.app_update_presenter import AppUpdatePresenter
@@ -22,6 +22,34 @@ class BrowserFallbackTests(unittest.TestCase):
 
     def tearDown(self):
         self.presenter.stop();self.page.close();self.page.deleteLater();self.runtime.deleteLater();APP.processEvents()
+
+    def test_update_and_test_cards_stay_equal_with_visibility_toggle(self):
+        from modules.config_manager import ConfigManager
+        from modules.dialog_theme import build_base_stylesheet
+        for theme in ('dark.qss','light.qss'):
+            self.page.setStyleSheet(build_base_stylesheet(ConfigManager(),theme_name=theme))
+            self.page.resize(880,560);self.page.show();APP.processEvents()
+            self.assertEqual(self.page.update_card.height(),self.page.test_card.height())
+            self.assertFalse(hasattr(self.page,'hint'))
+            self.assertEqual(self.page.test_code_button.objectName(),'settingsPrimaryButton')
+            self.assertEqual(self.page.test_code_button.objectName(),self.page.check_button.objectName())
+            check_top=self.page.check_button.mapTo(self.page,self.page.check_button.rect().topLeft()).y()
+            test_top=self.page.test_code_button.mapTo(self.page,self.page.test_code_button.rect().topLeft()).y()
+            leave_top=self.page.leave_test_button.mapTo(self.page,self.page.leave_test_button.rect().topLeft()).y()
+            self.assertEqual((test_top,leave_top),(check_top,check_top))
+            self.assertEqual(self.page.findChild(QScrollArea).horizontalScrollBar().maximum(),0)
+            self.assertGreaterEqual(self.page.access_hint.height(),self.page.access_hint.heightForWidth(self.page.access_hint.width()))
+            title=self.page.test_card.findChild(QLabel,'settingsSectionTitle')
+            self.assertGreaterEqual(self.page.access_hint.x(),title.x()+title.width())
+            self.assertLessEqual(self.page.access_hint.x()+self.page.access_hint.width(),self.page.test_card.width())
+            self.assertEqual(self.page.test_code_input.echoMode(),QLineEdit.Password)
+            self.assertEqual(self.page.test_code_visibility_button.text(),'显示')
+            self.page.test_code_visibility_button.click()
+            self.assertEqual(self.page.test_code_input.echoMode(),QLineEdit.Normal)
+            self.assertEqual(self.page.test_code_visibility_button.text(),'隐藏')
+            self.page.test_code_visibility_button.click()
+            self.assertEqual(self.page.test_code_input.echoMode(),QLineEdit.Password)
+            self.assertEqual(self.page.test_code_visibility_button.text(),'显示')
 
     def test_link_is_hidden_without_a_verified_release(self):
         self.assertTrue(self.page.package_link_area.isHidden())
