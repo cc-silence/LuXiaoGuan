@@ -181,6 +181,21 @@ class RouterPolicyActions:
         self.dialogs[key]=progress;progress.show()
 
     def _show_error(self,message):
+        if "\u672a\u786e\u8ba4\u5b98\u65b9 OpenWrt \u7cfb\u7edf" in str(message):
+            backend = getattr(getattr(self.page, "capture_service", None), "openwrt_backend", None)
+            if backend is None:
+                backend = getattr(getattr(getattr(self.page, "manager", None), "owner", None), "openwrt_backend", None)
+            device = getattr(getattr(backend, "snapshot", None), "device", None)
+            dist = str(getattr(device, "distribution", "") or "").strip() or "\u672a\u77e5\u7b2c\u4e09\u65b9\u56fa\u4ef6"
+            ver = str(getattr(device, "version", "") or "").strip()
+            sys_desc = f"{dist} {ver}".strip()
+            message = (
+                f"\u5f53\u524d\u8def\u7531\u5668\u7cfb\u7edf\u4e3a\uff1a{sys_desc}\uff08\u975e\u5b98\u65b9\u539f\u7248 OpenWrt\uff09\uff0c\u5df2\u5b89\u5168\u505c\u6b62\u3002\n\n"
+                "\u4e0d\u80fd\u4f7f\u7528\u7684\u539f\u56e0\uff1a\u5e38\u7528\u8bbe\u7f6e\u4f1a\u76f4\u63a5\u4fee\u6539\u8def\u7531\u5668\u5e95\u5c42\u7684\u65e0\u7ebf\u4e0e\u7f51\u7edc\u914d\u7f6e\uff0c"
+                "\u7b2c\u4e09\u65b9\u6216\u81ea\u7f16\u8bd1\u56fa\u4ef6\u7684\u914d\u7f6e\u7ed3\u6784\u4e0e\u5b98\u65b9 OpenWrt \u5b58\u5728\u5dee\u5f02\uff0c\u5f3a\u884c\u4fee\u6539\u53ef\u80fd\u5bfc\u81f4\u65ad\u7f51\u6216\u8def\u7531\u5668\u5931\u8054\u3002\n\n"
+                "\u4f7f\u7528\u5efa\u8bae\uff1a\u6293\u5305\u3001\u4fe1\u53f7\u626b\u63cf\u3001\u8def\u7531\u5668\u7ec8\u7aef\u7b49\u5176\u4ed6\u529f\u80fd\u53ef\u6b63\u5e38\u4f7f\u7528\uff1b"
+                "\u5982\u9700\u4fee\u6539\u65e0\u7ebf\u6216\u7f51\u7edc\u8bbe\u7f6e\uff0c\u8bf7\u767b\u5f55\u6d4f\u89c8\u5668\u64cd\u4f5c\uff0c\u6216\u5237\u56de\u5b98\u65b9 OpenWrt \u56fa\u4ef6\u540e\u518d\u4f7f\u7528\u672c\u529f\u80fd\u3002"
+            )
         self.page._message(message, "error")
         dialog=MessageDialog("未能完成设置",message,self.page)
         try:dialog.exec()

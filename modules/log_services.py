@@ -218,9 +218,11 @@ def _router_context_bytes(text, masker):
     device=data.get("device")
     result["device"]=None
     if device is not None:
-        result["device"]=fields(device,("model","board_name","distribution","version","revision","target","architecture",
+        result["device"]=fields(device,("model","board_name","version","revision","target","architecture",
             "package_architecture","package_manager","kernel_version"),
             ("memory_mb","free_memory_mb","free_storage_mb","sftp_available"))
+        if "distribution" in device and isinstance(device["distribution"], str):
+            result["device"]["distribution"] = device["distribution"]
         radios=device.get("radios",[])
         if not isinstance(radios,list) or len(radios)>256:
             raise ValueError("invalid radio diagnostic list")
