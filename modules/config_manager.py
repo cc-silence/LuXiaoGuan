@@ -73,8 +73,10 @@ APP_RESOURCE_ROOTS = {"images", "user_scripts", "bin", "themes", "config"}
 
 
 def user_downloads_dir():
-    # Windows 没有强制规定"下载"目录一定存在；这里优先使用用户目录下的 Downloads。
-    # 后续如果需要兼容 OneDrive 或重定向目录，可以在这里集中扩展。
+    # Windows 没有强制规定“下载”目录一定存在；这里优先使用用户目录下的 Downloads。
+    # Linux 使用当前用户配置的桌面目录，避免假定 Desktop 一定存在或位于固定位置。
+    if application_paths.is_linux():
+        return application_paths.user_desktop_directory()
     downloads = Path.home() / "Downloads"
     return downloads
 
@@ -92,8 +94,9 @@ def bool_value(value):
 
 
 def winbox_download_root_dir():
-    # RouterManager 的下载根目录独立放在用户 Downloads 下，避免和其他软件的下载文件混在一起。
-    # 具体软件会继续放到“路小管下载\软件名称”子目录，方便后续更新界面按软件名识别安装包。
+    # Windows 保留独立的产品下载根目录；Linux 直接使用用户桌面。
+    if application_paths.is_linux():
+        return user_downloads_dir()
     return user_downloads_dir() / WINBOX_DOWNLOAD_DIR_NAME
 
 
@@ -336,7 +339,8 @@ class DownloadConfigManager:
     # 后续下载队列、软件配置、日志模块都可以按这个方式继续拆分自己的配置文件。
     DEFAULTS = {
         "download": {
-            "download_dir": f"{USER_DOWNLOADS_TOKEN}\\{WINBOX_DOWNLOAD_DIR_NAME}",
+            # Linux resolves the token to the configured desktop directory.
+            "download_dir": USER_DOWNLOADS_TOKEN if application_paths.is_linux() else f"{USER_DOWNLOADS_TOKEN}\\{WINBOX_DOWNLOAD_DIR_NAME}",
             "use_aria2": "true",
             "retry_times": "3",
             "retry_interval": "5",
@@ -427,6 +431,16 @@ class DownloadConfigManager:
         if normalized_download_dir != original_download_dir:
             config.set("download", "download_dir", normalized_download_dir)
             changed = True
+        if application_paths.is_linux():
+            # Move only the former built-in default to the Linux desktop.
+            # A user-selected directory remains untouched.
+            old_default_values = {
+                f"{USER_DOWNLOADS_TOKEN}\\{WINBOX_DOWNLOAD_DIR_NAME}",
+                f"{USER_DOWNLOADS_TOKEN}/{WINBOX_DOWNLOAD_DIR_NAME}",
+            }
+            if config.get("download", "download_dir", fallback="").strip() in old_default_values:
+                config.set("download", "download_dir", USER_DOWNLOADS_TOKEN)
+                changed = True
         return changed
 
     def resolve_path(self, value):
@@ -447,17 +461,21 @@ class DownloadConfigManager:
 
     def default_download_dir(self):
         # 设置窗口和下载页面都通过这里拿默认下载根目录。
-        # 不在界面代码里拼 Downloads\路小管下载，避免以后改目录规则时到处找。
+        # Linux 使用用户桌面，Windows 使用用户 Downloads。
+        if application_paths.is_linux():
+            return application_paths.user_desktop_directory()
         return self.resolve_path(self.DEFAULTS["download"]["download_dir"])
 
     def normalized_download_dir(self, value):
-        # 用户在设置里选择的是“基础目录”，RouterManager 最终总是在它下面使用 路小管下载。
-        # 如果用户已经选到了 路小管下载 本身，就不重复追加，避免出现 路小管下载\路小管下载。
+        # Windows 用户选择的是基础目录，最终使用其下的产品目录。
+        # Linux 直接使用用户填写的目录，默认值由上面的桌面路径提供。
         text = str(value or "").strip()
         if not text or text == USER_DOWNLOADS_TOKEN:
             return self.default_download_dir()
 
         resolved = self.resolve_path(text)
+        if application_paths.is_linux():
+            return resolved
         if resolved.name.casefold() in {WINBOX_DOWNLOAD_DIR_NAME.casefold(), LEGACY_DOWNLOAD_DIR_NAME.casefold()}:
             return resolved
         return resolved / WINBOX_DOWNLOAD_DIR_NAME
@@ -470,5 +488,3 @@ class DownloadConfigManager:
     def bool_value(value):
         # 下载配置里也会用字符串保存布尔值，统一复用同样的判断规则。
         return bool_value(value)
-
-

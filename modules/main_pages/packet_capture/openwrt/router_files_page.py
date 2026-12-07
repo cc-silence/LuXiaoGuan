@@ -15,7 +15,7 @@ from modules.common_widgets.common_dialogs import ConfirmDialog,MessageDialog,ap
 from modules.common_widgets.icon_button import create_themed_icon_button,refresh_tool_button_icons
 from modules.config_manager import BASE_DIR
 from modules.icon_utils import get_theme_icon
-from modules.platform_services.windows_user_paths import current_user_desktop
+from modules.platform_services.application_paths import user_desktop_directory
 from modules.platform_services.file_metadata import same_local_path
 from .router_file_widgets import FileTree,FileIcons,FileTransferDialog
 from modules.main_pages.packet_capture.ui_helpers import create_capture_card
@@ -96,7 +96,7 @@ class RouterFilesPage(QWidget):
         self._browse={}
         self._history={False:[],True:[]}
         self._history_index={False:-1,True:-1}
-        self._current_path={False:str(current_user_desktop()),True:'/root'}
+        self._current_path={False:str(user_desktop_directory()),True:'/root'}
         self._nav={}
         self._footers={}
         self._search={}
