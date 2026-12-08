@@ -356,6 +356,8 @@ class AutoCapturePage(QWidget):
         self._connect_service_signal(self.auto_capture_service.bootLogUpdated, self._on_boot_log_updated)
         self._connect_service_signal(self.auto_capture_service.remoteCapDirCleared, self._on_remote_cap_cleared)
         self._connect_service_signal(self.auto_capture_service.foregroundCapturePulled, self._on_foreground_capture_pulled)
+        self._connect_service_signal(self.auto_capture_service.offlineAnalysisFinished, self._on_offline_analysis_finished)
+        self._analysis_directory = None
         self._cleanup_prompt_showing = False
         self._pending_foreground_cleanup = False
         self._is_pulling_offline = False
@@ -1685,6 +1687,8 @@ class AutoCapturePage(QWidget):
         self._update_warning_cards(connected, has_issue, issue_type, issue_detail, detected_hcx_ver)
 
         if not radios:
+            # 空快照隐藏了容器；相同射频恢复后也必须重新显示布局。
+            self._radio_layout_key = None
             self.empty_label.setVisible(True)
             self.split_container.setVisible(False)
             self.tabbed_container.setVisible(False)
@@ -1696,6 +1700,7 @@ class AutoCapturePage(QWidget):
     def _sync_radio_cards(self, radios: List[OpenWrtRadioInfo]):
         """根据探测到的 radios 列表更新或创建射频卡片。"""
         current_names = {r.name for r in radios}
+        layout_key = (tuple((r.name, tuple(r.bands or ())) for r in radios), self._view_mode)
         # 移除已失效的
         for name in list(self.radio_cards.keys()):
             if name not in current_names:
@@ -1716,7 +1721,9 @@ class AutoCapturePage(QWidget):
             else:
                 self.radio_cards[r_info.name].update_radio_info(r_info)
 
-        self._reposition_cards()
+        if getattr(self, "_radio_layout_key", None) != layout_key:
+            self._radio_layout_key = layout_key
+            self._reposition_cards()
 
     def _reposition_cards(self):
         """根据当前视图模式将卡片摆放进 split_layout 或 tabbed_container，保证切换回显正常。"""
@@ -2398,12 +2405,22 @@ class AutoCapturePage(QWidget):
     def _on_analyze_offline_clicked(self):
         """对本地输出目录中的离线抓包与日志进行智能健康诊断并弹出报告。"""
         out_dir = self.auto_capture_service.get_output_dir()
+        if self.auto_capture_service.analyze_offline_artifacts_async(str(out_dir)):
+            self._analysis_directory = str(out_dir)
+
+    @active_service_slot(object, str)
+    def _on_offline_analysis_finished(self, report, error):
+        directory, self._analysis_directory = self._analysis_directory, None
+        if directory is None:
+            return
+        if error:
+            MessageDialog("分析日志失败", error, self).exec()
+            return
+        dialog = AutoCaptureReportDialog(report, directory, self)
         try:
-            report = self.auto_capture_service.analyze_offline_artifacts(str(out_dir))
-            dialog = AutoCaptureReportDialog(report, str(out_dir), self)
             dialog.exec()
-        except Exception as exc:
-            MessageDialog("分析日志失败", f"分析本地抓包成果日志时出现异常：\n{plain_exception(exc)}", self).exec()
+        finally:
+            dialog.deleteLater()
 
     def _on_open_output_dir_clicked(self):
         out_dir = self.auto_capture_service.get_output_dir()
@@ -2460,6 +2477,7 @@ class AutoCapturePage(QWidget):
     def dispose(self):
         """释放页面时断开信号连接与停止定时器。"""
         self._service_disposed = True
+        self.auto_capture_service.offline_analysis.cancel()
         self._start_preflight.cancel()
         if getattr(self, "_upgrade_progress", None) is not None:
             self._upgrade_progress.dispose()

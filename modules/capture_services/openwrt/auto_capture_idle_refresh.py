@@ -79,7 +79,12 @@ class RadioIdleRefresh(QObject):
             self.ready.emit(job, result)
 
         try:
-            threading.Thread(target=work, name='ProbeRadioIdle', daemon=True).start()
+            thread = threading.Thread(target=work, name='ProbeRadioIdle', daemon=True)
+            starter = getattr(service, '_start_background_thread', None)
+            if starter is None:
+                thread.start()
+            else:
+                starter(thread)
         except Exception:
             self.running = None
             service._is_probing_idle = False

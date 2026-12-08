@@ -12,17 +12,19 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QTextEdit,
+    QScrollArea,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from modules.common_widgets.collapsible_section import CollapsibleSection
 from modules.common_widgets.combo_box import CommonComboBox
 from modules.common_widgets.rounded_progress_bar import RoundedProgressBar
 from modules.cracker_update_services import (
     CRACKER_APPS,
-    format_release_history,
+    filter_releases_by_platform,
+    release_platform,
     select_default_asset,
     user_desktop_dir,
 )
@@ -94,7 +96,21 @@ class CrackerAppCard(QFrame):
         layout = QVBoxLayout(self)
         UiScaleManager.for_widget(self).bind_layout(layout, margins=(14, 14, 14, 14), spacing=8)
 
-        layout.addWidget(create_settings_section_title(spec.display_name, self))
+        title_row = QHBoxLayout()
+        title_row.addWidget(create_settings_section_title(spec.display_name, self))
+        self.platform_label = create_hint_label("\u7cfb\u7edf\u7248\u672c\uff1a", self)
+        self.platform_label.setVisible(False)
+        title_row.addWidget(self.platform_label)
+        self.platform_combo = CommonComboBox(self)
+        self.platform_combo.addItem("Windows", "windows")
+        self.platform_combo.addItem("Linux", "linux")
+        default_platform = "linux" if sys.platform.startswith("linux") else "windows"
+        self.platform_combo.setCurrentIndex(max(0, self.platform_combo.findData(default_platform)))
+        self.platform_combo.currentIndexChanged.connect(self.refresh)
+        self.platform_combo.setVisible(False)
+        title_row.addWidget(self.platform_combo)
+        title_row.addStretch()
+        layout.addLayout(title_row)
 
         self.version_label = QLabel(self)
         self.version_label.setTextFormat(Qt.PlainText)
@@ -169,11 +185,22 @@ class CrackerAppCard(QFrame):
         self.view_mode.currentIndexChanged.connect(self.refresh)
         layout.addWidget(self.view_mode)
 
-        self.notes = QTextEdit(self)
-        self.notes.setObjectName("settingsMessageText")
-        self.notes.setReadOnly(True)
-        UiScaleManager.for_widget(self).bind_metrics(self.notes, min_height=200)
-        layout.addWidget(self.notes, 1)
+        self.notes_scroll = QScrollArea(self)
+        self.notes_scroll.setWidgetResizable(True)
+        self.notes_scroll.setFrameShape(QFrame.NoFrame)
+        self.notes_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.notes_scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+        self.notes_scroll.viewport().setAutoFillBackground(False)
+        UiScaleManager.for_widget(self).bind_metrics(self.notes_scroll, min_height=200)
+        self.notes_container = QWidget(self.notes_scroll)
+        self.notes_container.setObjectName("settingsCardBody")
+        self.notes_container.setStyleSheet("QWidget#settingsCardBody { background: transparent; }")
+        self.notes_layout = QVBoxLayout(self.notes_container)
+        self.notes_layout.setContentsMargins(0, 0, 0, 0)
+        self.notes_layout.setSpacing(6)
+        self.notes_scroll.setWidget(self.notes_container)
+        self.release_sections: list[CollapsibleSection] = []
+        layout.addWidget(self.notes_scroll, 1)
 
         self.refresh()
 
@@ -205,6 +232,32 @@ class CrackerAppCard(QFrame):
             )
         if self.open_folder_button.styleSheet() != open_style:
             self.open_folder_button.setStyleSheet(open_style)
+        if light:
+            combo_style = (
+                "QComboBox { background-color: #16a34a; border: 1px solid #15803d; color: #ffffff; font-weight: 600; }"
+                "QComboBox:hover { background-color: #15803d; }"
+                "QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: top right; width: 25px; "
+                "border-left: 1px solid #15803d; border-top-right-radius: 3px; border-bottom-right-radius: 3px; "
+                "background-color: #15803d; background-image: url(:/icons/images/icons/cil-arrow-bottom.png); "
+                "background-position: center; background-repeat: no-repeat; }"
+                "QComboBox::drop-down:hover { background-color: #166534; }"
+                "QComboBox QAbstractItemView { background-color: #ffffff; color: #1f2937; "
+                "selection-background-color: #dcfce7; selection-color: #166534; }"
+            )
+        else:
+            combo_style = (
+                "QComboBox { background-color: #15803d; border: 1px solid #22c55e; color: #ffffff; font-weight: 600; }"
+                "QComboBox:hover { background-color: #16a34a; }"
+                "QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: top right; width: 25px; "
+                "border-left: 1px solid #22c55e; border-top-right-radius: 3px; border-bottom-right-radius: 3px; "
+                "background-color: #166534; background-image: url(:/icons/images/icons/cil-arrow-bottom.png); "
+                "background-position: center; background-repeat: no-repeat; }"
+                "QComboBox::drop-down:hover { background-color: #16a34a; }"
+                "QComboBox QAbstractItemView { background-color: #1f242c; color: #e5e7eb; "
+                "selection-background-color: #15803d; selection-color: #ffffff; }"
+            )
+        if self.platform_combo.styleSheet() != combo_style:
+            self.platform_combo.setStyleSheet(combo_style)
 
     def showEvent(self, event):
         self._apply_theme_styles()
@@ -220,11 +273,26 @@ class CrackerAppCard(QFrame):
             return {}
         return self.presenter.items.get(self.spec.key, {})
 
+    def _filtered_releases(self):
+        releases = self._item().get("releases") or []
+        available = {release_platform(r) for r in releases}
+        if len(available) > 1:
+            platform = self.platform_combo.currentData() or "windows"
+            filtered = filter_releases_by_platform(releases, platform)
+            return filtered if filtered else releases
+        return releases
+
+    def _active_latest(self):
+        filtered = self._filtered_releases()
+        if filtered:
+            return filtered[0]
+        return self._item().get("latest")
+
     def _selected_asset(self):
         data = self.asset_combo.currentData()
         if data is not None:
             return data
-        latest = self._item().get("latest")
+        latest = self._active_latest()
         return select_default_asset(latest) if latest is not None else None
 
     def _check(self):
@@ -245,7 +313,8 @@ class CrackerAppCard(QFrame):
             "\u6240\u6709\u6587\u4ef6 (*.*)",
         )
         if picked:
-            self.presenter.start_download(self.spec.key, asset, picked)
+            latest = self._active_latest()
+            self.presenter.start_download(self.spec.key, asset, picked, tag=latest.tag if latest is not None else "")
 
     def _toggle_pause_resume(self):
         if self.presenter is None:
@@ -281,14 +350,54 @@ class CrackerAppCard(QFrame):
             feedback = self._copy_feedback = FloatingFeedback(self)
         feedback.show_feedback("\u590d\u5236\u6210\u5291" if False else "\u590d\u5236\u6210\u529f", "success", UiScaleManager.for_widget(self))
 
+    def _rebuild_release_sections(self, releases, all_versions: bool):
+        while self.notes_layout.count():
+            child = self.notes_layout.takeAt(0)
+            widget = child.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self.release_sections.clear()
+        target = releases if all_versions else releases[:1]
+        if not target:
+            self.notes_layout.addWidget(create_hint_label("\u6682\u65e0\u53d1\u5e03\u8bf4\u660e\u3002", self.notes_container))
+            self.notes_layout.addStretch(1)
+            return
+        for rel in target:
+            date_part = rel.published_at[:10] if rel.published_at else "\u672a\u77e5\u65e5\u671f"
+            title = rel.name if rel.name == rel.tag or not rel.tag else f"{rel.name} ({rel.tag})"
+            section = CollapsibleSection(title, description=date_part, expanded=False, parent=self.notes_container)
+            body_label = QLabel(rel.body or "\u6b64\u7248\u672c\u672a\u63d0\u4f9b\u66f4\u65b0\u8bf4\u660e\u3002", section)
+            body_label.setTextFormat(Qt.PlainText)
+            body_label.setWordWrap(True)
+            body_label.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
+            section.addWidget(body_label)
+            self.notes_layout.addWidget(section)
+            self.release_sections.append(section)
+        self.notes_layout.addStretch(1)
+
     def refresh(self):
         item = self._item()
         state = item.get("state", "idle")
-        latest = item.get("latest")
         releases = item.get("releases") or []
-        checking_any = bool(self.presenter and self.presenter.is_checking())
+        available_platforms = {release_platform(r) for r in releases}
+        has_multi_platform = len(available_platforms) > 1
         downloading = state == "downloading"
+        if has_multi_platform and not downloading:
+            preferred = item.pop("preferred_platform", None)
+            if preferred:
+                idx = self.platform_combo.findData(preferred)
+                if idx >= 0 and idx != self.platform_combo.currentIndex():
+                    self.platform_combo.blockSignals(True)
+                    self.platform_combo.setCurrentIndex(idx)
+                    self.platform_combo.blockSignals(False)
+        active_releases = self._filtered_releases()
+        latest = self._active_latest()
+        checking_any = bool(self.presenter and self.presenter.is_checking())
         busy = checking_any or downloading
+
+        self.platform_label.setVisible(has_multi_platform)
+        self.platform_combo.setVisible(has_multi_platform)
+        self.platform_combo.setEnabled(not downloading)
 
         self.version_label.setText(
             f"\u6700\u65b0\u7248\u672c\uff1a{latest.tag}" if latest is not None else "\u6700\u65b0\u7248\u672c\uff1a\u5c1a\u672a\u83b7\u53d6"
@@ -308,7 +417,7 @@ class CrackerAppCard(QFrame):
         self.checked_label.setText(f"\u6700\u8fd1\u68c0\u67e5\uff1a{last_checked}" if last_checked else "")
         self.checked_label.setVisible(bool(last_checked))
 
-        assets_key = id(latest)
+        assets_key = (id(latest), self.platform_combo.currentData())
         if assets_key != self._assets_key:
             self._assets_key = assets_key
             self.asset_combo.clear()
@@ -371,10 +480,10 @@ class CrackerAppCard(QFrame):
                 self.progress_label.setText(f"{base_text}{suffix}")
 
         all_versions = self.view_mode.currentIndex() == 0
-        notes_key = (id(releases), len(releases), all_versions)
+        notes_key = (id(releases), len(active_releases), self.platform_combo.currentData(), all_versions)
         if notes_key != self._notes_key:
             self._notes_key = notes_key
-            self.notes.setPlainText(format_release_history(releases, all_versions=all_versions))
+            self._rebuild_release_sections(active_releases, all_versions=all_versions)
 
 
 class CrackerUpdatePage(QWidget):

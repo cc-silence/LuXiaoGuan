@@ -24,6 +24,7 @@ from modules.dialog_theme import create_themed_menu
 from modules.ui_scale_manager import UiScaleManager
 from modules.icon_utils import get_theme_icon, get_visibility_icon
 from modules.common_widgets.auto_hide_scroll_bar import AutoHideScrollBar
+from modules.common_widgets.projected_log_edit import ProjectedLogEdit
 
 
 from modules.log_export_actions import LogExportActions
@@ -82,7 +83,8 @@ class InfoPanel(LogExportActions, QFrame):
         layout.setSpacing(0)
 
         # 只读信息文本框；diagnostic 层级仅保留在导出日志中
-        self.info_box = QPlainTextEdit(self)
+        self.info_box = ProjectedLogEdit(self)
+        self.info_box.projectionRequested.connect(self._render_projection)
         self.info_box.setObjectName("downloadInfoBox")
         self.info_box.setAttribute(Qt.WA_StyledBackground, True)
         self.info_box.setReadOnly(True)
@@ -174,7 +176,7 @@ class InfoPanel(LogExportActions, QFrame):
 
         self._apply_font()
         if self._privacy is not None:
-            self._privacy.changed.connect(self._refresh_privacy)
+            self._privacy.changed.connect(self.info_box.invalidate_projection)
         if default_text:
             self.append_info(default_text)
 
@@ -190,7 +192,7 @@ class InfoPanel(LogExportActions, QFrame):
             return
         self._local_masker = masker
         if not (self._privacy and self._privacy.enabled):
-            self._refresh_privacy()
+            self.info_box.invalidate_projection()
 
     def append_info(self, text, level="info"):
         """\u6309\u884c\u4fdd\u7559\u6700\u8fd1\u65e5\u5fd7\uff0c\u884c\u6570\u548c\u5b57\u8282\u53cc\u9650\u5236\u3002"""
@@ -217,6 +219,8 @@ class InfoPanel(LogExportActions, QFrame):
                 self._entries.popleft()
                 self._entry_bytes -= self._entry_sizes.popleft()
                 removed_count += 1
+        if self.info_box.projection_pending:
+            return
         self._trim_rendered_entries(min(removed_count, previous_count))
         retained = retained[max(0, removed_count - previous_count):]
         self._append_rendered_entries((line, level) for line in retained)
@@ -304,18 +308,14 @@ class InfoPanel(LogExportActions, QFrame):
             self.info_box.ensureCursorVisible()
 
     def _refresh_privacy(self):
-        bar = self.info_box.verticalScrollBar()
-        position, at_end = bar.value(), bar.value() == bar.maximum()
-        self.info_box.setUpdatesEnabled(False)
-        try:
-            self.info_box.clear()
-            self._render_has_entry = False
-            self._rendered_sizes.clear()
-            self._render_clipped_chars = 0
-            self._append_rendered_entries(self._entries)
-            bar.setValue(bar.maximum() if at_end else position)
-        finally:
-            self.info_box.setUpdatesEnabled(True)
+        self.info_box.rebuild_projection()
+
+    def _render_projection(self):
+        self.info_box.clear()
+        self._render_has_entry = False
+        self._rendered_sizes.clear()
+        self._render_clipped_chars = 0
+        self._append_rendered_entries(self._entries)
 
     def _show_context_menu(self, pos):
         """信息框右键菜单：保留系统复制/全选，只追加清空信息窗口。"""
@@ -453,7 +453,7 @@ class InfoPanel(LogExportActions, QFrame):
             if icon_path:
                 btn.setIcon(get_theme_icon(icon_path, self._light_theme))
         self._refresh_visibility_icon()
-        self._refresh_privacy()
+        self.info_box.invalidate_projection()
 
     def _position_zoom_overlay(self):
         """将缩放小面板悬浮在信息框右下角，不占用文本布局高度。"""

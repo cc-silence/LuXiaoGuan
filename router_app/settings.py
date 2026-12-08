@@ -8,7 +8,6 @@ from modules.common_widgets.common_dialogs import MessageDialog
 from modules.common_widgets.combo_box import CommonComboBox
 from modules.config_services.proxy_config_manager import ProxyConfigManager
 from modules.settings_pages.proxy_settings_page import build_proxy_page
-from modules.settings_pages.app_update_page import AppUpdatePage
 from modules.settings_pages.settings_widgets import create_hint_label, create_settings_scroll_page, create_settings_section_title, create_separator
 from modules.ui_scale_manager import UiScaleManager
 
@@ -47,6 +46,7 @@ class RouterSettings(QFrame):
         for index, button in enumerate(self.nav_panel.buttons):
             button.clicked.connect(lambda _checked=False, index=index: self.pages.setCurrentIndex(index))
         self.pages.currentChanged.connect(lambda index: self.nav_panel.set_checked(self.nav_panel.buttons[index]))
+        self.pages.currentChanged.connect(self._ensure_page)
         self.nav_panel.set_checked(self.nav_panel.buttons[0])
         appearance, container, layout = create_settings_scroll_page(self.pages)
         layout.addWidget(create_settings_section_title("\u754c\u9762\u5916\u89c2", container))
@@ -85,14 +85,43 @@ class RouterSettings(QFrame):
         self.pages.addWidget(appearance)
         self.proxy_config_manager = ProxyConfigManager()
         self.pages.addWidget(build_proxy_page(self, immediate=True))
-        self.update_page = AppUpdatePage(owner.runtime.app_updates, self.pages)
-        self.pages.addWidget(self.update_page)
-        from modules.settings_pages.cracker_update_page import CrackerUpdatePage
-        self.cracker_update_page = CrackerUpdatePage(owner.runtime.cracker_updates, self.pages)
-        self.pages.addWidget(self.cracker_update_page)
+        self.update_page = None
+        self.cracker_update_page = None
+        self._deferred_page_placeholders = []
+        for _ in range(2):
+            placeholder = QFrame(self.pages)
+            placeholder.setObjectName("settingsDeferredPage")
+            self._deferred_page_placeholders.append(placeholder)
+            self.pages.addWidget(placeholder)
         for combo in (self.ui_scale_combo, self.ui_font_combo, self.close_button_action_combo):
             combo.currentIndexChanged.connect(self._apply_settings)
         self.sync_appearance()
+
+    def _ensure_page(self, index):
+        """Create heavyweight update pages only when their tab is selected."""
+        if index not in (2, 3):
+            return self.pages.widget(index)
+        if index == 2 and self.update_page is not None:
+            return self.update_page
+        if index == 3 and self.cracker_update_page is not None:
+            return self.cracker_update_page
+        placeholder = self._deferred_page_placeholders[index - 2]
+        if index == 2:
+            from modules.settings_pages.app_update_page import AppUpdatePage
+            page = AppUpdatePage(self.owner.runtime.app_updates, self.pages)
+            self.update_page = page
+        else:
+            from modules.settings_pages.cracker_update_page import CrackerUpdatePage
+            page = CrackerUpdatePage(self.owner.runtime.cracker_updates, self.pages)
+            self.cracker_update_page = page
+        position = self.pages.indexOf(placeholder)
+        self.pages.removeWidget(placeholder)
+        placeholder.deleteLater()
+        self._deferred_page_placeholders[index - 2] = page
+        self.pages.insertWidget(position, page)
+        self.sync_appearance()
+        self.pages.setCurrentWidget(page)
+        return page
 
     def _add_row(self, layout, parent, text, combo):
         """复用原全局设置的横向表单对齐和缩放尺寸。"""

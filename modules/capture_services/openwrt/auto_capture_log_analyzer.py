@@ -59,9 +59,12 @@ class AutoCaptureLogAnalyzer:
     """日志分析引擎，支持单个日志文本分析与离线目录批量分析。"""
 
     @classmethod
-    def analyze_directory(cls, directory_path: str) -> AutoCaptureDiagnosticReport:
+    def analyze_directory(cls, directory_path: str, *, budget=None) -> AutoCaptureDiagnosticReport:
         """分析指定本地目录下的全部日志与 pcapng 文件。"""
         dir_p = Path(directory_path)
+        from .offline_analysis_job import AnalysisBudget
+        budget = budget or AnalysisBudget()
+        budget.check()
         if not dir_p.is_dir():
             return AutoCaptureDiagnosticReport(
                 exit_reason="目录不存在",
@@ -71,7 +74,17 @@ class AutoCaptureLogAnalyzer:
 
         # 收集 pcapng 成果
         captured_files = []
-        for pcap_file in sorted(dir_p.glob("*.pcapng")):
+        def files(pattern):
+            found = []
+            for path in dir_p.glob(pattern):
+                budget.check()
+                if len(found) >= budget.MAX_FILES:
+                    raise ValueError("Too many analysis files; select a smaller results directory")
+                budget.file()
+                found.append(path)
+            return found
+
+        for pcap_file in sorted(files("*.pcapng")):
             try:
                 sz = pcap_file.stat().st_size
                 sz_str = f"{sz / 1024:.1f} KB" if sz < 1024 * 1024 else f"{sz / (1024 * 1024):.2f} MB"
@@ -80,24 +93,30 @@ class AutoCaptureLogAnalyzer:
                 pass
 
         # 找到最新的会话日志 script_*.log
-        script_logs = sorted(dir_p.glob("script_*.log"), key=lambda p: p.stat().st_mtime, reverse=True)
+        script_logs = sorted(files("script_*.log"), key=lambda p: p.stat().st_mtime, reverse=True)
         session_text = ""
         if script_logs:
             try:
-                session_text = script_logs[0].read_text(encoding="utf-8", errors="replace")
-            except Exception:
+                session_text = budget.read_log(script_logs[0])
+            except (InterruptedError, TimeoutError):
+                raise
+            except OSError:
                 pass
 
         # 收集所有 run_*.log 文本
         run_texts = []
-        for rlog in sorted(dir_p.glob("run_*.log")):
+        for rlog in sorted(files("run_*.log")):
             try:
-                run_texts.append(rlog.read_text(encoding="utf-8", errors="replace"))
-            except Exception:
+                run_texts.append(budget.read_log(rlog))
+            except (InterruptedError, TimeoutError):
+                raise
+            except OSError:
                 pass
 
         merged_text = session_text + "\n" + "\n".join(run_texts)
+        budget.check()
         report = cls.analyze_log_text(merged_text)
+        budget.check()
         report.captured_files = captured_files
 
         # 深度分析本地抓包成果文件 (.pcapng / .cap)，与日志解析结果相互补全与校验
@@ -112,10 +131,12 @@ class AutoCaptureLogAnalyzer:
             targets_dict = {t.bssid: t for t in report.targets}
 
             for pcap_info in captured_files:
+                budget.check()
                 pcap_path = Path(pcap_info["path"])
                 try:
                     # 1. 提取信标中的 SSID
                     ssids = extract_beacon_ssids(pcap_path, max_bytes=8 * 1024 * 1024)
+                    budget.check()
                     for bssid_raw, ssid_name in ssids.items():
                         b_norm = format_mac(bssid_raw)
                         if b_norm in targets_dict:
@@ -126,6 +147,7 @@ class AutoCaptureLogAnalyzer:
 
                     # 2. 深度分析四次握手与 PMKID 结构
                     _analysis, pairs = analyze_handshake_cap(pcap_path, max_bytes=16 * 1024 * 1024)
+                    budget.check()
                     if pairs:
                         for (ap_bssid, _sta_bssid), pair_info in pairs.items():
                             ap_norm = format_mac(ap_bssid)
@@ -161,6 +183,8 @@ class AutoCaptureLogAnalyzer:
 
                             if len(pair_info.m1) > 0 and len(pair_info.m2) > 0:
                                 t_entry.details = "已捕获可跑包四次握手 (M1+M2)"
+                except (InterruptedError, TimeoutError):
+                    raise
                 except Exception:
                     pass
 
@@ -182,6 +206,8 @@ class AutoCaptureLogAnalyzer:
                 for note in report.hardware_notes:
                     summary_lines.append(f"  - {note}")
             report.raw_summary = "\n".join(summary_lines)
+        except (InterruptedError, TimeoutError):
+            raise
         except Exception:
             pass
 

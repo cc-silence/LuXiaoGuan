@@ -19,10 +19,10 @@ def ap_recommendations(data, radio_name):
     values = {"hidden": "0", "isolate": "1", "wmm": "1",
               "dtim_period": "2", "beacon_int": "100"}
     countries = {c.get("iso3166", c.get("code")) for c in radio.get("countries", ())}
-    if "TW" in countries:
-        values["country"] = "TW"
-    elif "CN" in countries:
+    if "CN" in countries:
         values["country"] = "CN"
+    elif "TW" in countries:
+        values["country"] = "TW"
     station_present = any(row.get("device") == radio_name and row.get("mode") == "sta"
                           and _station_blocks_auto(row, data.get("active"),
                                                    radio.get("runtime_complete") is True and radio.get("runtime_pending") is False)

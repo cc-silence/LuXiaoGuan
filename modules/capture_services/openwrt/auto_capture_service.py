@@ -118,6 +118,8 @@ class AutoCaptureRadioSession:
         self._channel = None
         self._pmkid_set = set()
         self._eapol_set = set()
+        self._unknown_pmkid = False
+        self._unknown_eapol = False
         from .live_capture_details import LiveCaptureDetails
         self._live_details = LiveCaptureDetails()
         import codecs
@@ -133,6 +135,9 @@ class AutoCaptureRadioSession:
 
     def start(self, channels: str, allow_takeover: bool, coordinator: Optional[CaptureStartupCoordinator] = None):
         """启动该路抓包会话。"""
+        if getattr(self.service, "_disposed", False) is True:
+            self.service.messageGenerated.emit("自动抓包服务正在关闭，无法启动新任务。", "warning")
+            return
         if self.stats.state in {"starting", "capturing", "stopping"}:
             return
 
@@ -181,6 +186,8 @@ class AutoCaptureRadioSession:
         self._stop_event.clear()
         self._pmkid_set.clear()
         self._eapol_set.clear()
+        self._unknown_pmkid = False
+        self._unknown_eapol = False
         from .live_capture_details import LiveCaptureDetails
         self._live_details = LiveCaptureDetails()
         self._stream_decoder.reset()
@@ -193,7 +200,14 @@ class AutoCaptureRadioSession:
             name=f"AutoCapture_{self.radio_name}",
             daemon=True,
         )
-        self._worker_thread.start()
+        # Keep the worker owned until its finally block (remote stop, radio
+        # restore and result pull) has returned; shutdown must not close SSH
+        # merely because the radio state changed.
+        lifecycle = getattr(self.service, "lifecycle", None)
+        if lifecycle is not None:
+            lifecycle.start_thread(self._worker_thread)
+        else:
+            self._worker_thread.start()
 
     def stop(self):
         """请求停止该路会话。"""
@@ -933,7 +947,7 @@ class AutoCaptureRadioSession:
                 if m:
                     self._pmkid_set.add(format_mac(m.group(1)))
                 else:
-                    self._pmkid_set.add(f"unknown_{len(self._pmkid_set)}")
+                    self._unknown_pmkid = True
 
             # 7. 传统握手包行解析
             if "EAPOL" in line or "handshake" in line.lower():
@@ -941,10 +955,10 @@ class AutoCaptureRadioSession:
                 if m:
                     self._eapol_set.add(format_mac(m.group(1)))
                 else:
-                    self._eapol_set.add(f"unknown_{len(self._eapol_set)}")
+                    self._unknown_eapol = True
 
-        self.stats.pmkid_count = len(self._pmkid_set)
-        self.stats.eapol_count = len(self._eapol_set)
+        self.stats.pmkid_count = len(self._pmkid_set) + int(self._unknown_pmkid)
+        self.stats.eapol_count = len(self._eapol_set) + int(self._unknown_eapol)
 
     def _cleanup_session(self, takeover: OpenWrtRadioTakeover):
         """清理远端通道、精准终止 hcx 进程、删除监控接口、原子恢复被接管无线并拉回成果。"""
@@ -1172,6 +1186,7 @@ class AutoCaptureService(QObject):
     bootStatusChanged = Signal(object)                      # AutoCaptureBootStatus
     offlineArtifactsPulled = Signal(list, str)              # pulled_files, local_dir
     offlinePullFailed = Signal(str)                         # error_message
+    offlineAnalysisFinished = Signal(object, str)            # report, error
     messageGenerated = Signal(str, str)                     # message, level
     radioIdleStatusUpdated = Signal(dict)                   # {radio_name: RadioUsage}; accepts legacy bool/None values in receivers
     bootLogUpdated = Signal(str)                            # 最新后台会话日志文本
@@ -1208,6 +1223,11 @@ class AutoCaptureService(QObject):
         self._boot_log_channel = None
         self._boot_log_stop_event = threading.Event()
         self._boot_log_lock = threading.Lock()
+        self._boot_log_generation = 0
+        self._boot_operation_lock = threading.Lock()
+        from .offline_analysis_job import OfflineAnalysisJob
+        self.offline_analysis = OfflineAnalysisJob(self)
+        self.offline_analysis.completed.connect(self.offlineAnalysisFinished)
 
         from .auto_capture_idle_refresh import RadioIdleRefresh
         self._idle_refresh = RadioIdleRefresh(self)
@@ -1221,6 +1241,22 @@ class AutoCaptureService(QObject):
         with self._diagnostic_lock:
             if not any(item.path == ref.path for item in self._recovery_diagnostics):
                 self._recovery_diagnostics.append(ref)
+
+    def _start_background_thread(self, thread):
+        """Start an SSH-owning worker through the resident lifecycle registry."""
+        lifecycle = getattr(self, "lifecycle", None)
+        if lifecycle is None:
+            thread.start()
+        else:
+            lifecycle.start_thread(thread)
+        return thread
+
+    def _reject_disposed(self):
+        """Reject new SSH operations after shutdown admission is closed."""
+        if not self._disposed:
+            return False
+        self.messageGenerated.emit("自动抓包服务正在关闭，无法启动新任务。", "warning")
+        return True
 
     def diagnostic_references(self):
         with self._diagnostic_lock:
@@ -1263,6 +1299,8 @@ class AutoCaptureService(QObject):
 
     def clear_remote_cap_artifacts_async(self):
         """异步清空远端 /root/cap/ 目录下的所有抓包成果与日志。"""
+        if self._reject_disposed():
+            return False
         def _task():
             try:
                 if self.is_any_capture_running():
@@ -1281,7 +1319,7 @@ class AutoCaptureService(QObject):
                 self.remoteCapDirCleared.emit(False, str(exc))
 
         t = threading.Thread(target=_task, name="ClearRemoteCapArtifacts", daemon=True)
-        t.start()
+        self._start_background_thread(t)
 
     def get_output_dir(self) -> Path:
         """获取本地抓包成果存储目录。"""
@@ -1321,6 +1359,8 @@ class AutoCaptureService(QObject):
 
     def start_radio_capture(self, radio_info: OpenWrtRadioInfo, channels: str = "", allow_takeover: bool = False, coordinator: Optional[CaptureStartupCoordinator] = None):
         """启动单路射频抓包。"""
+        if self._reject_disposed():
+            return False
         if self._other_router_task_active():return
         if bool(self.boot_status and self.boot_status.is_running):
             self.messageGenerated.emit("后台抓包正在运行中，前后台抓包互斥，无法启动前台抓包。", "warning")
@@ -1384,7 +1424,9 @@ class AutoCaptureService(QObject):
                     self._is_polling_boot_log = False
 
         try:
-            threading.Thread(target=_task, name="PollBootLog", daemon=True).start()
+            self._start_background_thread(
+                threading.Thread(target=_task, name="PollBootLog", daemon=True)
+            )
         except Exception:
             with self._boot_probe_lock:
                 self._is_polling_boot_log = False
@@ -1409,35 +1451,63 @@ class AutoCaptureService(QObject):
             running = self._boot_log_thread is not None and self._boot_log_thread.is_alive()
             if running and not self._boot_log_stop_event.is_set() and not restart:
                 return False
+            old_thread = self._boot_log_thread if running else None
             self._boot_log_stop_event.set()
-            channel = self._boot_log_channel
-            self._boot_log_channel = None
-            if channel is not None:
-                channel.close()
-            cancel = threading.Event()
-            self._boot_log_stop_event = cancel
-            self._boot_log_thread = threading.Thread(
-                target=self._run_boot_log_stream, args=(cancel, client),
-                name="BootLogStreamWorker", daemon=True,
-            )
+            self._boot_log_generation += 1
+            generation = self._boot_log_generation
+            if old_thread is not None:
+                # The old worker owns and closes its channel. A small
+                # coordinator waits off the UI thread before opening a new
+                # stream, so restart never overlaps SSH log channels.
+                restart_thread = threading.Thread(
+                    target=self._restart_boot_log_stream,
+                    args=(old_thread, client, generation),
+                    name="RestartBootLogStream", daemon=True,
+                )
+                self._start_background_thread(restart_thread)
+                return True
+            self._boot_log_thread = self._new_boot_log_thread(client)
             try:
-                self._boot_log_thread.start()
+                self._start_background_thread(self._boot_log_thread)
             except Exception:
-                cancel.set()
+                self._boot_log_stop_event.set()
+                self._boot_log_thread = None
                 raise
         return True
+
+    def _new_boot_log_thread(self, client):
+        cancel = threading.Event()
+        self._boot_log_stop_event = cancel
+        return threading.Thread(
+            target=self._run_boot_log_stream, args=(cancel, client),
+            name="BootLogStreamWorker", daemon=True,
+        )
+
+    def _restart_boot_log_stream(self, old_thread, client, generation):
+        old_thread.join(timeout=15)
+        if old_thread.is_alive():
+            self.messageGenerated.emit("日志通道仍在关闭，请稍后重新打开控制台。", "warning")
+            return
+        with self._boot_log_lock:
+            if (self._disposed or generation != self._boot_log_generation
+                    or getattr(self.ssh, "_client", None) is not client
+                    or not self.ssh.connected):
+                return
+            self._boot_log_thread = self._new_boot_log_thread(client)
+            try:
+                self._start_background_thread(self._boot_log_thread)
+            except RuntimeError:
+                self._boot_log_stop_event.set()
+                self._boot_log_thread = None
 
     def stop_boot_log_stream(self):
         """停止后台会话日志的流式推送，安全关闭 channel。"""
         self._boot_log_stop_event.set()
         with self._boot_log_lock:
-            chan = self._boot_log_channel
+            self._boot_log_generation += 1
             self._boot_log_channel = None
-        if chan is not None:
-            try:
-                chan.close()
-            except Exception:
-                pass
+        # The worker owns channel.close().  Avoid doing transport cleanup on
+        # the UI thread; its bounded recv timeout observes the stop event.
 
     def _run_boot_log_stream(self, cancel=None, client=None):
         """后台日志流式读取工作线程循环。"""
@@ -1472,14 +1542,18 @@ class AutoCaptureService(QObject):
             return
 
         with self._boot_log_lock:
-            if (cancel.is_set() or self._disposed
-                    or getattr(self.ssh, "_client", None) is not client):
-                try:
-                    chan.close()
-                except Exception:
-                    pass
-                return
-            self._boot_log_channel = chan
+            stale = (cancel.is_set() or self._disposed
+                     or getattr(self.ssh, "_client", None) is not client)
+            if not stale:
+                self._boot_log_channel = chan
+        if stale:
+            # Transport close can block. Never hold the lock also acquired by
+            # UI stop/restart while releasing an obsolete channel.
+            try:
+                chan.close()
+            except Exception as exc:
+                LOGGER.debug("Close obsolete log channel failed: %s", type(exc).__name__)
+            return
 
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         try:
@@ -1535,7 +1609,7 @@ class AutoCaptureService(QObject):
 
         t = threading.Thread(target=_task, name="ProbeBootStatus", daemon=True)
         try:
-            t.start()
+            self._start_background_thread(t)
         except Exception:
             with self._boot_probe_lock:
                 self._is_probing_boot = False
@@ -1587,6 +1661,8 @@ class AutoCaptureService(QObject):
 
     def start_boot_script(self):
         """异步手动启动后台抓包脚本。"""
+        if self._reject_disposed():
+            return False
         if self._other_router_task_active():return
         if self.is_busy:
             self.messageGenerated.emit("前台抓包正在运行中，前后台抓包互斥，无法启动后台抓包。", "warning")
@@ -1610,13 +1686,18 @@ class AutoCaptureService(QObject):
                 self.refresh_boot_status()
 
         t = threading.Thread(target=_task, name="StartBootScript", daemon=True)
-        t.start()
+        self._start_background_thread(t)
 
     def install_and_start_boot_script(self):
         """异步安装部署自启脚本与服务，并在部署完成后立即启动抓包脚本。"""
+        if self._reject_disposed():
+            return False
         if self._other_router_task_active():return
         if self.is_busy:
             self.messageGenerated.emit("前台抓包正在运行中，前后台抓包互斥，无法启动后台抓包。", "warning")
+            return
+        if not self._boot_operation_lock.acquire(blocking=False):
+            self.messageGenerated.emit("后台抓包部署操作正在进行中，请等待完成。", "warning")
             return
 
         def _task():
@@ -1637,12 +1718,23 @@ class AutoCaptureService(QObject):
             except Exception as exc:
                 self.messageGenerated.emit(f"部署或启动脚本失败：{plain_exception(exc)}", "error")
                 self.refresh_boot_status()
+            finally:
+                self._boot_operation_lock.release()
 
         t = threading.Thread(target=_task, name="InstallAndStartBootScript", daemon=True)
-        t.start()
+        try:
+            self._start_background_thread(t)
+        except BaseException:
+            self._boot_operation_lock.release()
+            raise
 
     def install_or_update_boot_service(self, enable_after: bool = False):
         """异步安装或更新自启脚本。可选在部署成功后直接开启自启。"""
+        if self._reject_disposed():
+            return False
+        if not self._boot_operation_lock.acquire(blocking=False):
+            self.messageGenerated.emit("后台抓包部署操作正在进行中，请等待完成。", "warning")
+            return
         def _task():
             try:
                 self.messageGenerated.emit("正在部署自启脚本与系统服务...", "info")
@@ -1657,12 +1749,20 @@ class AutoCaptureService(QObject):
             except Exception as exc:
                 self.messageGenerated.emit(f"部署自启脚本失败：{plain_exception(exc)}", "error")
                 self.refresh_boot_status()
+            finally:
+                self._boot_operation_lock.release()
 
         t = threading.Thread(target=_task, name="InstallBootService", daemon=True)
-        t.start()
+        try:
+            self._start_background_thread(t)
+        except BaseException:
+            self._boot_operation_lock.release()
+            raise
 
     def toggle_autostart(self, enabled: bool):
         """切换开机自启开关。"""
+        if self._reject_disposed():
+            return False
         def _task():
             try:
                 action_str = "开启" if enabled else "关闭"
@@ -1674,11 +1774,14 @@ class AutoCaptureService(QObject):
                 self.messageGenerated.emit(f"切换开机自启失败：{plain_exception(exc)}", "error")
                 self.refresh_boot_status()
 
-        t = threading.Thread(target=_task, name="ToggleAutostart", daemon=True)
-        t.start()
+        self._start_background_thread(
+            threading.Thread(target=_task, name="ToggleAutostart", daemon=True)
+        )
 
     def uninstall_boot_service(self):
         """异步卸载自启服务。"""
+        if self._reject_disposed():
+            return False
         def _task():
             try:
                 self.messageGenerated.emit("正在卸载开机自启服务...", "info")
@@ -1689,11 +1792,14 @@ class AutoCaptureService(QObject):
                 self.messageGenerated.emit(f"卸载失败：{plain_exception(exc)}", "error")
                 self.refresh_boot_status()
 
-        t = threading.Thread(target=_task, name="UninstallBootService", daemon=True)
-        t.start()
+        self._start_background_thread(
+            threading.Thread(target=_task, name="UninstallBootService", daemon=True)
+        )
 
     def stop_and_cleanup_capture(self):
         """异步结束并收尾后台抓包进程（安全封包、清理残留进程与监听接口）。"""
+        if self._reject_disposed():
+            return False
         def _task():
             try:
                 self.stop_boot_log_stream()
@@ -1713,8 +1819,9 @@ class AutoCaptureService(QObject):
                 self.messageGenerated.emit(f"收尾抓包失败：{plain_exception(exc)}", "error")
                 self.refresh_boot_status()
 
-        t = threading.Thread(target=_task, name="StopAndCleanupCapture", daemon=True)
-        t.start()
+        self._start_background_thread(
+            threading.Thread(target=_task, name="StopAndCleanupCapture", daemon=True)
+        )
 
     def pull_offline_artifacts(self, dest_dir: Optional[str] = None) -> list[str]:
         """从远端 /root/cap/ 拉取所有离线成果与日志到本地，返回成功拉取的文件绝对路径列表。"""
@@ -1744,6 +1851,8 @@ class AutoCaptureService(QObject):
 
     def pull_offline_artifacts_async(self, dest_dir: Optional[str] = None):
         """异步从远端 /root/cap/ 拉取所有离线成果与日志到本地，并通过 Qt 信号在主线程通知完成。"""
+        if self._reject_disposed():
+            return False
         target_dir = dest_dir or str(self.get_output_dir())
 
         def _task():
@@ -1755,16 +1864,25 @@ class AutoCaptureService(QObject):
                 LOGGER.warning("Pull offline artifacts failed: %s", exc)
                 self.offlinePullFailed.emit(str(exc))
 
-        t = threading.Thread(target=_task, name="PullOfflineArtifacts", daemon=True)
-        t.start()
+        self._start_background_thread(
+            threading.Thread(target=_task, name="PullOfflineArtifacts", daemon=True)
+        )
 
     def analyze_offline_artifacts(self, dest_dir: Optional[str] = None) -> AutoCaptureDiagnosticReport:
         """调用分析引擎对本地成果目录中的离线抓包与日志进行智能健康诊断。"""
         target_dir = dest_dir or str(self.get_output_dir())
         return AutoCaptureLogAnalyzer.analyze_directory(target_dir)
 
+    def analyze_offline_artifacts_async(self, dest_dir: Optional[str] = None):
+        """在后台分析本地成果，避免大日志或抓包文件阻塞界面线程。"""
+        if self._reject_disposed():
+            return False
+        return self.offline_analysis.start(dest_dir or str(self.get_output_dir()))
+
     def poll_resources(self, force: bool = False):
         """轻量探针读取内存与 Flash 剩余空间。若 force=True 则在连接建立时无条件查询一次。"""
+        if self._disposed:
+            return False
         if not force and not self.is_busy:
             return
 
@@ -1810,8 +1928,9 @@ class AutoCaptureService(QObject):
             except Exception as exc:
                 LOGGER.debug("Guard probe failed: %s", exc)
 
-        t = threading.Thread(target=_query, name="GuardProbe", daemon=True)
-        t.start()
+        self._start_background_thread(
+            threading.Thread(target=_query, name="GuardProbe", daemon=True)
+        )
 
     def _poll_resources(self):
         self.poll_resources(force=False)

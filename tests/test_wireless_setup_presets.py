@@ -177,6 +177,7 @@ class PresetEditorTests(unittest.TestCase):
     def test_recommended_country_is_capability_gated_and_restores_existing(self):
         env = configured_environment()
         radio = env.data['radios'][0]
+        radio['country'] = 'TW'
         radio['countries'] = [{'iso3166': 'CN', 'country': 'China'},
                               {'iso3166': 'TW', 'country': 'Taiwan'}]
         d = AccessPointSetupDialog('radio7', '5G')
@@ -184,20 +185,49 @@ class PresetEditorTests(unittest.TestCase):
             configure_ap(d, env)
             d.name_edit.setText('Country test')
             d.password.edit.setText('password-123')
-            self.assertIsNone(d.country.currentData())
+            self.assertEqual(d.country.currentData(), 'CN')
+            self.assertEqual(ap_request(d).options['country'], 'CN')
+            self.assertIn('TW', d.country.itemText(0))
+            self.assertIsNone(d.country.itemData(0))
             d.settings_profile.setCurrentIndex(1)
-            self.assertEqual(d.country.currentData(), 'TW')
-            self.assertEqual(ap_request(d).options['country'], 'TW')
+            self.assertEqual(d.country.currentData(), 'CN')
+            self.assertEqual(ap_request(d).options['country'], 'CN')
             d.settings_profile.setCurrentIndex(0)
-            self.assertIsNone(d.country.currentData())
-            self.assertNotIn('country', ap_request(d).options)
+            self.assertEqual(d.country.currentData(), 'CN')
+            self.assertEqual(ap_request(d).options['country'], 'CN')
             radio['option_support']['device']['country'] = False
             self.assertNotIn('country', ap_recommendations(env.data, 'radio7'))
+            d_disabled = AccessPointSetupDialog('radio7', '5G')
+            try:
+                configure_ap(d_disabled, env)
+                d_disabled.name_edit.setText('Country disabled')
+                d_disabled.password.edit.setText('password-123')
+                self.assertFalse(d_disabled.country.isEnabled())
+                self.assertNotIn('country', ap_request(d_disabled).options)
+            finally:
+                d_disabled.reject(); d_disabled.deleteLater(); APP.processEvents()
             radio['option_support']['device']['country'] = True
             radio['countries'] = [{'code': 'US'}]
             self.assertNotIn('country', ap_recommendations(env.data, 'radio7'))
             radio['countries'] = [{'code': 'TW'}]
             self.assertEqual(ap_recommendations(env.data, 'radio7')['country'], 'TW')
+        finally:
+            d.reject(); d.deleteLater(); APP.processEvents()
+
+    def test_5g_channel_100_resets_to_auto_when_defaulting_to_cn(self):
+        env = configured_environment()
+        radio = env.data['radios'][0]
+        radio['band'] = '5g'
+        radio['country'] = 'TW'
+        radio['channel'] = 100
+        radio['countries'] = [{'iso3166': 'CN', 'country': 'China'},
+                              {'iso3166': 'TW', 'country': 'Taiwan'}]
+        env.data['features']['ap_acs'] = True
+        d = AccessPointSetupDialog('radio7', '5G')
+        try:
+            configure_ap(d, env)
+            self.assertEqual(d.country.currentData(), 'CN')
+            self.assertEqual(d.channel.currentData(), 'auto')
         finally:
             d.reject(); d.deleteLater(); APP.processEvents()
 

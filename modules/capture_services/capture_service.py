@@ -120,11 +120,15 @@ class CaptureService(QObject):
         self.router_connection_state = RouterConnectionState(self)
         from .openwrt.auto_capture_service import AutoCaptureService
         self.auto_capture = AutoCaptureService(self)
+        from .auto_capture_lifecycle import AutoCaptureLifecycle
+        self.auto_capture.lifecycle = AutoCaptureLifecycle(self.auto_capture)
         from modules.cache_maintenance import CacheMaintenance
         self._shutdown_maintenance = CacheMaintenance(self)
         self._shutdown_maintenance.warning.connect(self.messageGenerated)
         self._shutdown_maintenance.activityChanged.connect(self._shutdown_activity_changed)
         self._shutdown_started = False
+        self._shutdown_complete = False
+        self._shutdown_failed = False
         from modules.platform_services.credential_controller import CredentialController
         self.credentials = CredentialController(self)
         self.credentials.activityChanged.connect(self.activityChanged)
@@ -134,7 +138,7 @@ class CaptureService(QObject):
         """返回探测、启动、抓包或停止是否正在进行，无副作用。"""
 
         return (self.credentials.active or (self._shutting_down and self.router_terminal.active) or self._shutdown_maintenance.active or bool(self._openwrt_workers)
-                or bool(self._probe_thread and self._probe_thread.is_alive()) or (hasattr(self, "auto_capture") and self.auto_capture.is_busy)) or self.state in {
+                or bool(self._probe_thread and self._probe_thread.is_alive()) or (hasattr(self, "auto_capture") and (self.auto_capture.is_busy or self.auto_capture.lifecycle.active or self.auto_capture.offline_analysis.active))) or self.state in {
             CaptureSessionState.CHECKING,
             CaptureSessionState.STARTING,
             CaptureSessionState.CAPTURING,
@@ -2281,6 +2285,7 @@ class CaptureService(QObject):
         """
 
         self._shutting_down = True
+        self.auto_capture.lifecycle.request_stop()
         self.credentials.shutdown()
         shutdown_event=getattr(self.openwrt_backend,"shutdown_event",None)
         if shutdown_event is not None:
@@ -2293,10 +2298,12 @@ class CaptureService(QObject):
         self.router_terminal.stop()
         self._probe_cancel.set()
         self.task_controller.cancel()
-        if self._openwrt_workers or self.router_terminal.active or self._shutdown_started:
+        if self._openwrt_workers or self.router_terminal.active or self.auto_capture.offline_analysis.active or self._shutdown_started:
             # 所有模式均先等待 worker 的 finally；不能提前关闭其共享连接。
             return
         self._shutdown_started = True
+        self._shutdown_failed = False
+        self._shutdown_complete = False
         from .shutdown_cleanup import finish_backends
         self._shutdown_maintenance.start(lambda cancel: finish_backends(self, cancel))
 
@@ -2305,6 +2312,10 @@ class CaptureService(QObject):
         if self._shutdown_maintenance.active:
             self.activityChanged.emit()
             return
-        self._openwrt_password = ""
-        self.state = CaptureSessionState.IDLE
+        if self._shutdown_complete:
+            self._openwrt_password = ""
+            self.state = CaptureSessionState.IDLE
+        else:
+            self._shutdown_failed = True
+            self._shutdown_started = False
         self.activityChanged.emit()

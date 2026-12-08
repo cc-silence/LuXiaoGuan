@@ -84,11 +84,19 @@ def publish_offline(kind, archive, coverage, *, min_app_version=None):
     gh.ensure_repository()
     tag='offline-'+kind+'-'+payload['sha256']
     gh.upload_immutable(tag,archive)
+    if payload.get('delta'):
+        delta_archive = ROOT/'build/publishing'/kind/payload['sha256']/payload['delta']['filename']
+        if not delta_archive.is_file():
+            raise ValueError('Signed delta metadata has no local delta archive')
+        gh.upload_immutable(tag,delta_archive)
     gh.upload_immutable(tag,manifest)
     endpoint=gh.switch_channel('offline-'+kind+'.json',manifest)
     result=dict(kind=kind,status='published-and-client-verified',manifest_url=endpoint,
                 archive_url=payload['url'],sha256=payload['sha256'],profiles=payload['profiles'],size=payload['size'],
                 cloudflare_offline_preserved=True)
+    if payload.get('delta'):
+        result['delta_url'] = payload['delta']['url']
+        result['delta_size'] = payload['delta']['size']
     _receipt(folder,**result)
     from scripts.openwrt_packages.support_inventory import write_inventory
     write_inventory(kind,archive,coverage,result)

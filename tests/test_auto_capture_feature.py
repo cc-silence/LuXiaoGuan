@@ -992,7 +992,12 @@ __WINBOX_KERNEL__=5.15.137
         with patch("modules.main_pages.packet_capture.openwrt.auto_capture_page.AutoCaptureReportDialog") as mock_report_dialog:
             mock_dlg_instance = MagicMock()
             mock_report_dialog.return_value = mock_dlg_instance
-            page.analyze_offline_btn.click()
+            with patch.object(auto_cap_service, "analyze_offline_artifacts_async", return_value=True) as analyze:
+                page.analyze_offline_btn.click()
+                analyze.assert_called_once()
+                mock_report_dialog.assert_not_called()
+                auto_cap_service.offlineAnalysisFinished.emit(MagicMock(), "")
+                self.app.processEvents()
             mock_report_dialog.assert_called_once()
             mock_dlg_instance.exec.assert_called_once()
 
@@ -1809,10 +1814,11 @@ Initialize main scan loop... CHA   LAST   R 1 3 P S    MAC-AP    ESSID (last see
         auto_cap_service._boot_log_thread = mock_old_thread
         mock_chan = MagicMock()
         auto_cap_service._boot_log_channel = mock_chan
+        old_stop_event = auto_cap_service._boot_log_stop_event
 
         with patch("threading.Thread") as mock_thread_cls:
-            mock_new_thread = MagicMock()
-            mock_thread_cls.return_value = mock_new_thread
+            restart_worker = MagicMock()
+            mock_thread_cls.return_value = restart_worker
 
             # restart=False 时直接返回，不创建新线程
             auto_cap_service.start_boot_log_stream(restart=False)
@@ -1821,8 +1827,11 @@ Initialize main scan loop... CHA   LAST   R 1 3 P S    MAC-AP    ESSID (last see
             # restart=True 时终止旧线程并启动新线程
             auto_cap_service.start_boot_log_stream(restart=True)
             mock_old_thread.join.assert_not_called()
-            mock_chan.close.assert_called_once()
-            mock_new_thread.start.assert_called_once()
+            mock_chan.close.assert_not_called()
+            # Channel cleanup belongs to the stream worker, not the UI caller;
+            # the stop event is the handoff that makes the old worker leave.
+            self.assertTrue(old_stop_event.is_set())
+            restart_worker.start.assert_called_once()
 
         page.dispose()
 

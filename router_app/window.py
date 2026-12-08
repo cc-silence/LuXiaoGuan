@@ -167,7 +167,12 @@ class RouterWindow(FramelessDialog):
 
     def openSettingsWindow(self, update=False, cracker_update=False):
         """\u5ef6\u8fdf\u521b\u5efa\u8bbe\u7f6e\u7a97\u53e3\uff0c\u5173\u95ed\u540e\u91ca\u653e\u63a7\u4ef6\u548c\u8ba2\u9605\u3002"""
-        self.navigation.show_settings(update=update, cracker_update=cracker_update)
+        if cracker_update:
+            self.navigation.show_settings(cracker_update=True)
+        elif update:
+            self.navigation.show_settings(update=True)
+        else:
+            self.navigation.show_settings(update=False)
 
     def dispose(self):
         """\u4ec5\u5728\u540e\u53f0\u6536\u5c3e\u5b8c\u6210\u540e\u65ad\u5f00\u9875\u9762\u8ba2\u9605\u3002"""

@@ -30,6 +30,11 @@ def exit_tasks(service):
         kind = getattr(kind, "value", kind)
         if kind in _CAPTURE_TYPES:
             labels.append(_CAPTURE_TYPES[kind])
+    automatic = getattr(service, "auto_capture", None)
+    if automatic is not None and automatic.is_busy:
+        label = _CAPTURE_TYPES[CaptureTaskType.AUTO_HANDSHAKE.value]
+        if label not in labels:
+            labels.append(label)
     if service.router_terminal.active:
         labels.append("\u7ec8\u7aef\u4f1a\u8bdd\u8fd0\u884c\u4e2d")
     management = service.router_management
