@@ -15,6 +15,7 @@ from modules.dialog_theme import build_current_base_stylesheet, build_base_style
 from .frameless_dialog import FramelessDialog
 from modules.ui_scale_manager import UiScaleManager
 from shiboken6 import isValid
+from .action_button import ActionButton
 
 
 def _create_dialog_button(text, parent, object_name):
@@ -24,7 +25,7 @@ def _create_dialog_button(text, parent, object_name):
     返回值：QPushButton。
     副作用：只创建控件，不连接业务信号。
     """
-    button = QPushButton(text, parent)
+    button = ActionButton(text, parent)
     button.setObjectName(object_name)
     button.setMinimumHeight(30)
     button.setCursor(Qt.PointingHandCursor)

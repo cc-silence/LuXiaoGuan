@@ -13,8 +13,8 @@ from pathlib import Path
 import re
 from typing import Optional
 
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QBrush, QColor, QDesktopServices
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from modules.capture_services.openwrt.auto_capture_log_analyzer import AutoCaptureDiagnosticReport
 from modules.common_widgets.common_dialogs import _create_dialog_button
+from modules.common_widgets.common_dialogs import MessageDialog
 from modules.common_widgets.frameless_dialog import FramelessDialog
 from modules.config_manager import ConfigManager
 from modules.dialog_theme import build_base_stylesheet, detect_light_theme
@@ -169,7 +170,7 @@ class AutoCaptureReportDialog(FramelessDialog):
                     "操作指引：\n"
                     "1. 若路由器刚完成脱机抓包，请先点击【📥 一键拉取握手包】将成果文件同步到电脑；\n"
                     "2. 同步完成后再次点击【📊 智能分析日志】即可查看完整的抓包分析与热点诊断；\n"
-                    f"3. 您也可以点击下方的“📂 打开结果目录”直接查看本地目录 ({local_dir})。"
+                    f"3. 您也可以点击下方的“打开结果目录”直接查看本地目录 ({local_dir})。"
                 )
             self._summary_raw = summary_text[:200000]
             self._log_view = log_view
@@ -474,7 +475,14 @@ class AutoCaptureReportDialog(FramelessDialog):
             p = Path(dir_path)
             if not p.exists():
                 p.mkdir(parents=True, exist_ok=True)
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(p.resolve())))
-        except Exception:
-            pass
+            from modules.platform_services.windows_shortcuts import open_folder_in_explorer
+            if not open_folder_in_explorer(p.resolve(), on_error=self._report_directory_error):
+                self._report_directory_error("系统拒绝了打开目录请求。")
+        except OSError as exc:
+            self._report_directory_error(str(exc))
+
+    def _report_directory_error(self, message):
+        from shiboken6 import isValid
+        if isValid(self):
+            MessageDialog("打开目录失败", message, self).exec()
 

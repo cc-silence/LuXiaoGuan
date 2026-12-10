@@ -2,6 +2,8 @@
 READ_ONLY_COMMANDS = frozenset({
     "snapshot_wireless", "probe_phy_channel", "read_monitor_channel",
     "read_monitor_status", "read_monitor_link",
+    "password_recovery_changes", "password_restore_config_check",
+    "password_restore_wireless_check", "password_restore_network_check",
 })
 
 
@@ -9,6 +11,11 @@ def connection_identity(client):
     return (getattr(client, "_client", None),
             getattr(client, "connection_generation", None),
             getattr(client, "host_fingerprint", None))
+
+
+def require_connection(client, expected):
+    if not getattr(client, 'connected', True) or connection_identity(client) != expected:
+        raise RuntimeError('Recovery connection changed or disconnected')
 
 
 def channel_closed(exc):

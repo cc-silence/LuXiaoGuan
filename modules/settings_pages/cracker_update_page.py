@@ -4,8 +4,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-from PySide6.QtCore import QEvent, QPointF, QSize, Qt, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtCore import QEvent, QPointF, QSize, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -337,7 +337,8 @@ class CrackerAppCard(QFrame):
         if sys.platform == "win32" and path.exists():
             subprocess.Popen(["explorer", "/select,", str(path)])
         else:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
+            from modules.platform_services.windows_shortcuts import open_folder_in_explorer
+            open_folder_in_explorer(path.parent)
 
     def _copy_link(self):
         asset = self._selected_asset()

@@ -1,5 +1,12 @@
 # 抓包验收矩阵
 
+## 2026-12-10 Local desktop icons and output folders
+
+Local-only scope: shared bundled button icons and file-manager launch environment;
+no router operation changes. The same 46 targeted checks passed on Windows and
+native Debian 12 WSL. Debian 13 desktop acceptance remains pending.
+Exact limits and baseline suite failure: [validation](linux-desktop-actions-validation-20261210.md).
+
 更新日期：2026-11-14。本轮范围：无效信道、SSH 通道失败、扫描进程停止与恢复。不代表全部抓包功能已验收。
 
 ## 使用方法
@@ -207,6 +214,23 @@ Scan and per-target timeout defaults are both 60 seconds; persisted custom value
 Cancellation interrupts only the wait for downloaded result processing; queued/running local jobs remain available for save. Owned wireless resources are released before waiting for those jobs in final drain. Final session cleanup remains after saving to preserve local input files. Restoring/saving-existing stages update the progress display even while stopping. No realtime hint integration or parallel analysis redesign included.
 
 67 targeted tests passed, including blocked-job restore-before-save ordering and process ownership/recovery boundaries. Live router and Debian desktop unverified; no package built. Evidence: [validation](handshake-stop-drain-validation-20261121.json).
+
+## 2026-12-10 Password stop and scan recovery
+
+PWD-08: after cancelled verification, retry only audited read-only recovery
+queries under the existing deadline. If final cleanup remains unconfirmed, the
+next scan first attempts recovery for the current authenticated router before
+reading radio occupancy or creating resources. Failed recovery preserves the
+record and blocks scanning. Another router must not consume the original record.
+
+Review corrected connection changes during queue/submission, stale confirmation
+ordering and recovery before other task cleanup. Status: 131 focused Windows tests
+passed; 64 overlapping adjacent tests also passed after isolating one pre-existing
+local-record-dependent test fixture. No skips. Reported-device logs establish
+the cleanup failure and successful recovery on re-login; the cause of the remote
+channel closure remains unknown. Real-router validation of the change and native
+Debian 12 acceptance remain pending. No package built. Evidence and exact upstream
+source references: [validation](password-stop-scan-recovery-validation-20261210.md).
 
 ## 2026-12-08 Performance and local lifecycle safeguards
 

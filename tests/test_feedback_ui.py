@@ -44,9 +44,9 @@ class FolderTests(unittest.TestCase):
             self.assertTrue(controls.open_button.isHidden())
             service.local_status={"installed":True,"path":folder};service.changed.emit()
             self.assertFalse(controls.open_button.isHidden())
-            with patch("modules.main_pages.packet_capture.openwrt.common_bundle_controls.QDesktopServices.openUrl",return_value=True) as opened:
+            with patch("modules.platform_services.windows_shortcuts.open_folder_in_explorer",return_value=True) as opened:
                 controls._open_location()
-                self.assertTrue(Path(opened.call_args.args[0].toLocalFile()).samefile(folder))
+                self.assertTrue(Path(opened.call_args.args[0]).samefile(folder))
             controls.set_light_theme(True);controls.set_light_theme(False)
             service.local_status={"installed":False};service.changed.emit()
             self.assertTrue(controls.open_button.isHidden())
@@ -58,7 +58,7 @@ class FolderTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             path=Path(folder)/"deleted"
             service.local_status={"installed":True,"path":str(path)};service.changed.emit()
-            with patch("modules.main_pages.packet_capture.openwrt.common_bundle_controls.QDesktopServices.openUrl") as opened,patch("modules.main_pages.packet_capture.openwrt.common_bundle_controls.MessageDialog") as message:
+            with patch("modules.platform_services.windows_shortcuts.open_folder_in_explorer") as opened,patch("modules.main_pages.packet_capture.openwrt.common_bundle_controls.MessageDialog") as message:
                 controls._open_location()
                 opened.assert_not_called();message.assert_called_once()
                 self.assertTrue(controls.open_button.isHidden());service.refresh_local.assert_called_once()

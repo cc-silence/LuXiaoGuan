@@ -16,8 +16,7 @@ from typing import Dict, List, Optional
 
 from PySide6.QtCore import Qt, Signal, QTimer, QSize, QObject
 from .service_page_slots import active_service_slot
-from PySide6.QtGui import QBrush, QColor, QFont, QTextCursor, QDesktopServices
-from PySide6.QtCore import QUrl
+from PySide6.QtGui import QBrush, QColor, QFont, QTextCursor
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -48,6 +47,7 @@ from modules.capture_services.openwrt.auto_capture_log_analyzer import AutoCaptu
 from modules.capture_services.capture_logging import LOGGER
 from modules.capture_services.openwrt.models import OpenWrtRadioInfo
 from modules.common_widgets.bounce_scroll_area import BounceScrollArea
+from modules.common_widgets.action_button import ActionButton
 from modules.common_widgets.common_dialogs import ConfirmDialog, MessageDialog, _create_dialog_button
 from modules.common_widgets.frameless_dialog import FramelessDialog
 from modules.config_manager import ConfigManager
@@ -712,7 +712,7 @@ class AutoCapturePage(QWidget):
 
         vw_layout.addLayout(text_layout, 1)
 
-        action_btn = QPushButton("⚡ 一键操作", card)
+        action_btn = ActionButton("⚡ 一键操作", card)
         action_btn.setObjectName("captureSecondaryButton")
         action_btn.setStyleSheet("color: #f59e0b; font-weight: bold; border-color: #f59e0b; padding: 6px 14px;")
         action_btn.clicked.connect(self._on_warning_action_clicked)
@@ -879,7 +879,7 @@ class AutoCapturePage(QWidget):
 
         # ❓ 使用指南按钮
         steps_row.addSpacing(8)
-        self.guide_btn = QPushButton("❓ 使用指南", self.status_banner)
+        self.guide_btn = ActionButton("❓ 使用指南", self.status_banner)
         self.guide_btn.setObjectName("captureSecondaryButton")
         self.guide_btn.setToolTip("查看现场脱机自主抓包的完整流程与使用步骤")
         self.guide_btn.clicked.connect(self._on_guide_clicked)
@@ -1210,7 +1210,7 @@ class AutoCapturePage(QWidget):
         self.version_diff_label.setStyleSheet("color: #f59e0b; font-weight: bold; font-size: 12px;")
         v_layout.addWidget(self.version_diff_label)
 
-        self.update_script_btn = QPushButton("▶ 立即更新脚本", self.version_diff_widget)
+        self.update_script_btn = ActionButton("▶ 立即更新脚本", self.version_diff_widget)
         self.update_script_btn.setObjectName("downloadActionButton")
         self.update_script_btn.clicked.connect(self.auto_capture_service.install_or_update_boot_service)
         v_layout.addWidget(self.update_script_btn)
@@ -1227,7 +1227,7 @@ class AutoCapturePage(QWidget):
         self.install_boot_btn.clicked.connect(self.auto_capture_service.install_or_update_boot_service)
         service_row.addWidget(self.install_boot_btn)
 
-        self.uninstall_boot_btn = QPushButton("🗑 完全卸载自启服务", self.boot_card)
+        self.uninstall_boot_btn = ActionButton("🗑 完全卸载自启服务", self.boot_card)
         self.uninstall_boot_btn.setObjectName("captureSecondaryButton")
         self.uninstall_boot_btn.setToolTip("完全卸载路由器上的自启服务与抓包脚本（已保存的抓包文件将被保留）")
         self.uninstall_boot_btn.clicked.connect(self._on_uninstall_clicked)
@@ -1299,7 +1299,7 @@ class AutoCapturePage(QWidget):
         exec_row.addWidget(self.start_script_btn)
 
         # 兼容性保留隐藏的 stop_capture_btn 对象
-        self.stop_capture_btn = QPushButton("⏹ 结束并收尾抓包", self.step2_card)
+        self.stop_capture_btn = ActionButton("⏹ 结束并收尾抓包", self.step2_card)
         self.stop_capture_btn.setVisible(False)
         self.stop_capture_btn.clicked.connect(self._on_stop_and_cleanup_clicked)
 
@@ -1312,7 +1312,7 @@ class AutoCapturePage(QWidget):
         self.exec_divider.setFixedHeight(22)
         exec_row.addWidget(self.exec_divider)
 
-        self.bg_toggle_console_btn = QPushButton("🖥 监看终端", self.step2_card)
+        self.bg_toggle_console_btn = ActionButton("🖥 监看终端", self.step2_card)
         self.bg_toggle_console_btn.setObjectName("captureSecondaryButton")
         self.bg_toggle_console_btn.setToolTip("展开或收起后台抓包控制台与实时监看窗口")
         self.bg_toggle_console_btn.clicked.connect(self._on_toggle_console_clicked)
@@ -1423,7 +1423,7 @@ class AutoCapturePage(QWidget):
         self.analyze_offline_btn.clicked.connect(self._on_analyze_offline_clicked)
         result_row.addWidget(self.analyze_offline_btn)
 
-        self.bg_open_output_dir_btn = QPushButton("📂 打开结果目录", self.step3_card)
+        self.bg_open_output_dir_btn = ActionButton("📂 打开结果目录", self.step3_card)
         self.bg_open_output_dir_btn.setObjectName("captureSecondaryButton")
         self.bg_open_output_dir_btn.setToolTip(f"在文件资源管理器中打开电脑上的抓包输出目录：\n{out_dir}")
         self.bg_open_output_dir_btn.clicked.connect(self._on_open_output_dir_clicked)
@@ -1509,7 +1509,7 @@ class AutoCapturePage(QWidget):
         self.stop_all_btn = self.toggle_all_btn
         self.fg_pull_btn = None
 
-        self.open_output_dir_btn = QPushButton("📂 打开结果目录", self.guard_card)
+        self.open_output_dir_btn = ActionButton("📂 打开结果目录", self.guard_card)
         self.open_output_dir_btn.setObjectName("captureSecondaryButton")
         self.open_output_dir_btn.setToolTip("打开本地抓包输出目录")
         self.open_output_dir_btn.clicked.connect(self._on_open_output_dir_clicked)
@@ -2427,9 +2427,14 @@ class AutoCapturePage(QWidget):
         try:
             if not out_dir.exists():
                 out_dir.mkdir(parents=True, exist_ok=True)
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(out_dir.resolve())))
-        except Exception:
-            pass
+            from modules.platform_services.windows_shortcuts import open_folder_in_explorer
+            if not open_folder_in_explorer(out_dir.resolve(), on_error=self._report_directory_error):
+                self._report_directory_error("系统拒绝了打开目录请求。")
+        except OSError as exc:
+            self._report_directory_error(str(exc))
+
+    def _report_directory_error(self, message):
+        self.auto_capture_service.messageGenerated.emit(message, "error")
 
     @active_service_slot()
     def _on_boot_script_started(self):

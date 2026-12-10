@@ -211,7 +211,11 @@ def inspect_bundle(cancel, progress, stage, channels=None, kind="common"):
     from .bundle_status import local_bundle_status, compare_bundle
     payload = verify_bundle_manifest(raw, kind=kind)
     local = local_bundle_status(cancel, kind=kind)
-    return dict(manifest=raw, payload=payload, local_status=local, comparison=compare_bundle(local, payload))
+    delta = payload.get("delta") if isinstance(payload.get("delta"), dict) else None
+    incremental = bool(delta and local.get("installed") and local.get("revision") == delta.get("base_sha256"))
+    return dict(manifest=raw, payload=payload, local_status=local,
+                comparison=compare_bundle(local, payload), incremental=incremental,
+                download_size=delta["size"] if incremental else payload["size"])
 
 
 @locked_bundle
@@ -223,10 +227,40 @@ def download_bundle(cancel, progress, stage, root=None, channels=None, kind="com
     # Use exactly the signed revision whose size the user approved.
     raw = manifest if manifest is not None else inspect_bundle(cancel, progress, stage, channels, kind)["manifest"]
     payload = verify_bundle_manifest(raw, kind=kind)
+    from .bundle_status import local_bundle_status
+    local = local_bundle_status(cancel, kind=kind, root=root)
+    delta = payload.get("delta") if isinstance(payload.get("delta"), dict) else None
+    use_delta = bool(delta and local.get("installed") and local.get("revision") == delta.get("base_sha256"))
     from .bundle_resume_cache import select_resume_revision
     archive = select_resume_revision(root, payload, raw, cancel, kind)
     part = safe_path(archive.parent, archive.name + ".part")
     try:
+        if use_delta:
+            from .bundle_delta import DeltaIntegrityError, DeltaUnavailable, apply_delta_bundle
+            delta_archive = safe_path(archive.parent, delta["filename"])
+            delta_part = safe_path(archive.parent, delta["filename"] + ".part")
+            try:
+                if (not delta_archive.is_file() or delta_archive.stat().st_size != delta["size"]
+                        or sha256_file(delta_archive, cancel) != delta["sha256"]):
+                    cached = min(delta_part.stat().st_size, delta["size"]) if delta_part.is_file() else 0
+                    if shutil.disk_usage(root).free < delta["size"] - cached + payload.get("unpacked_size", 0) + 32*1024*1024:
+                        raise ValueError("\u4e0b\u8f7d\u589e\u91cf\u5305\u6240\u9700\u78c1\u76d8\u7a7a\u95f4\u4e0d\u8db3\u3002")
+                    stage("\u6b63\u5728\u4e0b\u8f7d\u589e\u91cf\u79bb\u7ebf\u4f9d\u8d56\u5305\u2026", "info")
+                    _receive(delta["url"], delta_part, delta["size"], cancel,
+                             progress, time.monotonic()+900, channels, None, delta["sha256"])
+                    delta_part.replace(delta_archive)
+                result = apply_delta_bundle(delta_archive, raw, root, cancel, stage, kind=kind)
+                delta_archive.unlink(missing_ok=True)
+                delta_part.unlink(missing_ok=True)
+                return result
+            except InterruptedError:
+                raise
+            except DeltaIntegrityError:
+                raise
+            except (DeltaUnavailable, RuntimeError, OSError):
+                delta_archive.unlink(missing_ok=True)
+                delta_part.unlink(missing_ok=True)
+                stage("\u589e\u91cf\u5305\u4e0e\u672c\u5730\u7248\u672c\u4e0d\u5339\u914d\uff0c\u5c06\u4f7f\u7528\u5b8c\u6574\u5305\u66f4\u65b0\u3002", "info")
         if not archive.is_file() or archive.stat().st_size != payload["size"] or sha256_file(archive, cancel) != payload["sha256"]:
             cached = min(part.stat().st_size, payload["size"]) if part.is_file() else 0
             if shutil.disk_usage(root).free < payload["size"] - cached + payload.get("unpacked_size", 0) + 32*1024*1024:

@@ -21,9 +21,16 @@ def gateway():
     return https_url(GATEWAY)
 
 
-def _previous_verified_archive(kind, current):
+def _previous_verified_archive(kind, current, explicit=None):
     """Find the newest locally verified full archive to use as a delta base."""
     current = Path(current).resolve()
+    if explicit is not None:
+        path, previous = explicit
+        path = Path(path).resolve()
+        if (path == current or not path.is_file() or path.name != previous.get("filename")
+                or previous.get("delta") or sha256_file(path) != previous.get("sha256")):
+            raise ValueError("Previous offline archive does not match its signed manifest")
+        return path.stat().st_mtime, path, previous
     base = ROOT / "build/publishing" / kind
     if not base.is_dir():
         return None
@@ -53,7 +60,7 @@ def _previous_verified_archive(kind, current):
     return max(candidates, default=None, key=lambda row: row[0])
 
 
-def prepare(kind, archive, coverage, *, min_app_version=None):
+def prepare(kind, archive, coverage, *, min_app_version=None, previous_archive=None):
     spec = bundle_spec(kind)
     archive = Path(archive).resolve()
     if not archive.name.startswith(spec.filename_prefix):
@@ -111,7 +118,10 @@ def prepare(kind, archive, coverage, *, min_app_version=None):
             url=gateway()+"/offline/"+spec.namespace+"/files/"+digest+"/"+archive.name)
         if minimum is not None:
             payload["min_app_version"] = minimum
-        previous = _previous_verified_archive(kind, archive)
+        if previous_archive is not None and previous_archive[1].get("sha256") == digest:
+            previous = None
+        else:
+            previous = _previous_verified_archive(kind, archive, previous_archive)
         if previous is not None:
             from modules.capture_services.openwrt.bundle_delta import build_delta_archive
             _mtime, previous_archive, previous_payload = previous

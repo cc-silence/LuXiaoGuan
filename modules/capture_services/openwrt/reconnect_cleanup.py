@@ -43,6 +43,10 @@ class ReconnectCleanup:
             records = []
         if records:
             raise RuntimeError("\u4e0a\u6b21\u5bc6\u7801\u9a8c\u8bc1\u7684\u914d\u7f6e\u6062\u590d\u5c1a\u672a\u786e\u8ba4\uff0c\u8bf7\u91cd\u65b0\u767b\u5f55\u540c\u4e00\u8def\u7531\u5668\uff0c\u8f6f\u4ef6\u4f1a\u5148\u81ea\u52a8\u6062\u590d\u5e76\u6838\u5b9e\u3002")
+        self.require_task_cleanup_ready(active_session_id=active_session_id)
+
+    def require_task_cleanup_ready(self, *, active_session_id=""):
+        """Check process/takeover cleanup before attempting password restoration."""
         from .radio_takeover import RadioTakeoverRecord
         takeover = getattr(getattr(self.backend, "radio_takeover", None), "pending_record", None)
         session = getattr(getattr(self.backend, "radio_session", None), "record", None)

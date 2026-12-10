@@ -59,6 +59,8 @@ def verify_bundle_manifest(raw, public_key=PUBLIC_KEY, kind="common", *, current
         base = str(delta.get("base_sha256", ""))
         if not re.fullmatch("[a-f0-9]{64}", base) or base == p["sha256"]:
             raise ValueError("\u589e\u91cf\u79bb\u7ebf\u5305\u57fa\u7ebf\u65e0\u6548\u3002")
+        if delta.get("target_sha256", p["sha256"]) != p["sha256"]:
+            raise ValueError("\u589e\u91cf\u79bb\u7ebf\u5305\u76ee\u6807\u4e0e\u6e05\u5355\u4e0d\u4e00\u81f4\u3002")
         if not re.fullmatch("[a-f0-9]{64}", str(delta.get("sha256", ""))):
             raise ValueError("\u589e\u91cf\u79bb\u7ebf\u5305\u6307\u7eb9\u65e0\u6548\u3002")
         if type(delta.get("size")) is not int or not 1 <= delta["size"] <= MAX_ARCHIVE:

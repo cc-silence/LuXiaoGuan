@@ -4,8 +4,7 @@ from modules.capture_services.openwrt.password_verification import dictionary_pa
 from threading import Event, Lock, Thread
 from copy import deepcopy
 
-from PySide6.QtCore import QObject, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QObject, Signal
 
 from modules.capture_services.backends import OpenWrtCaptureBackend, WindowsWifiCaptureBackend
 from modules.capture_services.backends.openwrt_backend import (
@@ -198,7 +197,9 @@ class CaptureService(QObject):
         if not (enabled and produced and directory):
             return
         try:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(directory)))
+            from modules.platform_services.windows_shortcuts import open_folder_in_explorer
+            if not open_folder_in_explorer(directory, on_error=lambda message: self.messageGenerated.emit(message, "warning")):
+                raise OSError("System rejected the directory-open request")
         except Exception as exc:
             self.messageGenerated.emit(f"结果目录已生成，但自动打开失败：{plain_exception(exc, '系统未能打开文件夹。')}", "warning")
 

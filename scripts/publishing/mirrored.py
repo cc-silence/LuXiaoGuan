@@ -1,13 +1,14 @@
 """Publication coordinator: software on both hosts, new offline bundles on GitHub."""
 import json
 from pathlib import Path
+import tempfile
 from . import github_release as gh
 from . import application, offline
 from .signing import sign
 from .cloudflare import ROOT
 from .storage import publication_lock
 from modules.app_update_services.sources import offline_asset
-from modules.capture_services.openwrt.common_bundle_manifest import verify_bundle_manifest
+from modules.capture_services.openwrt.common_bundle_manifest import sha256_file, verify_bundle_manifest
 
 
 def _snapshot_offline():
@@ -24,6 +25,26 @@ def _receipt(folder, **result):
     Path(folder).mkdir(parents=True,exist_ok=True)
     (Path(folder)/'mirrored-publication.json').write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8')
     return result
+
+
+def _download_previous_offline(kind, destination):
+    """Stage and verify the current GitHub full archive for delta generation."""
+    name = 'offline-' + kind + '.json'
+    try:
+        raw = gh.command('release', 'download', gh.CHANNEL_TAG, '--pattern', name,
+                         '--output', '-', '--repo', gh.REPOSITORY)
+    except (OSError, RuntimeError, ValueError):
+        return None
+    previous = verify_bundle_manifest(raw, kind=kind)
+    path = Path(destination) / previous['filename']
+    try:
+        gh.command('release', 'download', 'offline-' + kind + '-' + previous['sha256'],
+                   '--pattern', previous['filename'], '--output', path, '--repo', gh.REPOSITORY)
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if path.stat().st_size != previous['size'] or sha256_file(path) != previous['sha256']:
+        raise ValueError('Previous GitHub offline archive fingerprint mismatch')
+    return path, previous
 
 
 @publication_lock
@@ -76,7 +97,15 @@ def publish_app(archive, notes, previous_manifest=None, previous_catalog=None, *
 @publication_lock
 def publish_offline(kind, archive, coverage, *, min_app_version=None):
     # Preparation reads and audits local files; it does not upload to Cloudflare.
-    archive,old_manifest,payload=offline.prepare(kind,archive,coverage,min_app_version=min_app_version)
+    gh.ensure_repository()
+    with tempfile.TemporaryDirectory(prefix='routermanager-offline-base-') as temp:
+        local_previous = offline._previous_verified_archive(kind, archive)
+        previous = ((local_previous[1], local_previous[2]) if local_previous is not None
+                    else _download_previous_offline(kind, temp))
+        prepare_args = dict(min_app_version=min_app_version)
+        if previous is not None:
+            prepare_args['previous_archive'] = previous
+        archive,old_manifest,payload=offline.prepare(kind,archive,coverage,**prepare_args)
     payload=dict(payload,url=offline_asset(kind,payload['sha256'],archive.name))
     folder=ROOT/'build/publishing/github-offline'/kind/payload['sha256'];folder.mkdir(parents=True,exist_ok=True)
     manifest=folder/'manifest.json';raw=sign(payload)

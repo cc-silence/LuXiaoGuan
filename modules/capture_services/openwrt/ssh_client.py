@@ -479,7 +479,7 @@ class OpenWrtSshClient:
                 LOGGER.info("Rebuilding %s channel before command submission stage=%s",
                             kind, exc.ssh_stage)
 
-    def exec_command(self, command, timeout=15, cancel_event=None):
+    def exec_command(self, command, timeout=15, cancel_event=None, *, expected_connection=None):
         """返回 Paramiko command channel；具体读取和取消由 command_runner 负责。
 
         通道打开本身可能阻塞（路由器忙或传输半死时），因此放在守护线程里开，
@@ -489,6 +489,9 @@ class OpenWrtSshClient:
         if cancel_event is not None and cancel_event.is_set():
             raise ChannelOpenCancelled("OpenWrt 命令已取消。")
         with self._lock:
+            if expected_connection is not None:
+                from .command_retry_policy import require_connection
+                require_connection(self, expected_connection)
             if not self.connected:
                 raise RuntimeError("OpenWrt SSH 未连接。" + self._failure_detail)
             client = self._client
