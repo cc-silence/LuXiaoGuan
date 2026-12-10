@@ -2,6 +2,7 @@
 
 import copy
 import json
+import logging
 from pathlib import Path
 
 from modules.config_manager import APP_DIR_TOKEN, CONFIG_DIR, USER_DOWNLOADS_TOKEN, make_portable_path, portable_path_roots, resolve_portable_path
@@ -59,7 +60,7 @@ class CaptureSettingsManager:
             "skip_handshake_confirmation": False,
             "access_point_column_widths": [],
             "refresh_seconds": 10,
-            "idle_timeout_seconds": 60,
+            "idle_timeout_seconds": 120,
             "pmkid_idle_timeout_seconds": 180,
             "pmkid_duration_seconds": 0,
             "no_client_observation_seconds": 10,
@@ -120,6 +121,7 @@ class CaptureSettingsManager:
         else:
             self.path = Path(path)
             self._split = False
+        self._timeout_migration_pending = False
 
     def _split_pair(self, name):
         """双存文件的 ConfigPair；单存文件返回 None。"""
@@ -192,6 +194,7 @@ class CaptureSettingsManager:
     def load(self):
         """读取配置并补齐默认字段；损坏、类型错误或缺失时安全回退默认值。"""
 
+        self._reset_saved_idle_timeout()
         if not self._split:
             return self._load_legacy()
         data = copy.deepcopy(self.DEFAULTS)
@@ -219,6 +222,38 @@ class CaptureSettingsManager:
         self._saved_payload = copy.deepcopy(result)
         return result
 
+    def _reset_saved_idle_timeout(self):
+        """只替换旧超时，保留各副本的其他字段和时间戳；失败后在保存时重试。"""
+
+        if self._split:
+            pair = self._split_pair("openwrt_settings")
+            paths = (pair.primary, pair.mirror) if pair is not None else (
+                self._split_single_path("openwrt_settings"),)
+        else:
+            paths = (self.path,)
+        self._timeout_migration_pending = False
+        for path in dict.fromkeys(paths):
+            try:
+                content = json.loads(path.read_text(encoding="utf-8"))
+                section = content if self._split else (
+                    content.get("openwrt") if isinstance(content, dict) else None)
+                if not isinstance(section, dict) or "idle_timeout_seconds" not in section:
+                    continue
+                default = self.DEFAULTS["openwrt"]["idle_timeout_seconds"]
+                if type(section["idle_timeout_seconds"]) is int and section["idle_timeout_seconds"] == default:
+                    continue
+                section["idle_timeout_seconds"] = default
+                self._write_json_file(path, content)
+            except FileNotFoundError:
+                continue
+            except (UnicodeDecodeError, ValueError):
+                # 损坏配置仍由原来的读取流程处理，不用默认配置覆盖原文件。
+                continue
+            except OSError:
+                self._timeout_migration_pending = True
+                logging.getLogger(__name__).warning(
+                    "Could not reset the saved capture timeout in %s; retry on save", path)
+
     def _snapshot_split_payload(self, payload):
         """按文件切分当前落盘形态，用于下次保存时只写变化的文件。"""
 
@@ -236,6 +271,8 @@ class CaptureSettingsManager:
         verified_bssids 如随整包传入则路由到状态文件。老单文件模式行为不变。
         """
 
+        if self._timeout_migration_pending:
+            self._reset_saved_idle_timeout()
         if not self._split:
             payload = self.normalize(data)
             self._store_payload(payload)
@@ -374,7 +411,9 @@ class CaptureSettingsManager:
             for width in (widths if isinstance(widths, list) else [])[:8]
         ]
         openwrt["refresh_seconds"] = self._clamp_int(openwrt.get("refresh_seconds"), 1, 60, 10)
-        openwrt["idle_timeout_seconds"] = self._clamp_int(openwrt.get("idle_timeout_seconds"), 0, 3600, 60)
+        # 单目标超时只在主窗口面板里做本次运行的临时设置，不再写回配置；
+        # 旧版本保存过的 60 秒或其他自定义值统一回到默认 120 秒。
+        openwrt["idle_timeout_seconds"] = 120
         openwrt["pmkid_idle_timeout_seconds"] = self._clamp_int(openwrt.get("pmkid_idle_timeout_seconds"), 0, 3600, 180)
         openwrt["pmkid_duration_seconds"] = self._clamp_int(openwrt.get("pmkid_duration_seconds"), 0, 3600, 0)
         openwrt["no_client_observation_seconds"] = self._clamp_int(openwrt.get("no_client_observation_seconds"), 5, 60, 10)

@@ -520,4 +520,8 @@ QToolTip {
 QProgressBar#taskDialogProgressBar { min-height: 6px; max-height: 6px; border: none; border-radius: 3px; }
 QProgressBar#taskDialogProgressBar::chunk { border-radius: 3px; }
 
-QSplitter#mainPageWorkspace::handle { background: transparent; border: none; image: none; }
+QSplitter::handle, QSplitter::handle:hover, QSplitter::handle:pressed {
+    background: transparent;
+    border: none;
+    image: none;
+}

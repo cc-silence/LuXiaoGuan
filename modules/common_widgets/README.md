@@ -4,6 +4,8 @@
 
 - `NavigationButton`：主导航和设置分类共用的按钮，只在绘制时去掉虚线焦点框；保留 Tab/空格键、悬停和选中状态。
 
+- `CommonComboBox`：下拉列表及其原生弹出框共用亮/暗主题和缩放后的样式；更换视图或切换系统主题后仍保持一致，选择与多选语义不变。
+
 - `tooltip_policy.install_tooltip_policy(app)`: shared hover text wrapping, measured with the current UI font and bounded to the screen; supports widgets and table items without retaining widget caches.
 - `FramelessDialog`: title dragging uses Qt system movement where available, preserving OS snapping; manual movement is only a platform fallback. Enter activates the focused push button, including secondary and cancel actions; other single-line fields fall back to the enabled `dialogAcceptButton`. Multiline editors preserve their own Enter handling.
 - `modules.main_pages.info_panel.InfoPanel`: shared log font, bounded log storage and `fontDeltaChanged` / `set_font_delta` for synchronized zoom across router pages.

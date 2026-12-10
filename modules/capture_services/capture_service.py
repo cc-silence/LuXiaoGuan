@@ -713,7 +713,7 @@ class CaptureService(QObject):
         )
         self.openwrtSnapshotChanged.emit(self.openwrt_backend.snapshot)
         target_name = self._masked_target(target.ssid, target.bssid)
-        idle = options.get("idle_timeout_seconds", 60) or 60
+        idle = options.get("idle_timeout_seconds", 120) or 120
         client_note = "当前无客户端时先等待，后续发现仍可能发送去认证帧。" if deauth_on else ""
         self.messageGenerated.emit(
             f"开始对 {target_name}（{target.band} 信道 {target.channel}）定向采集："

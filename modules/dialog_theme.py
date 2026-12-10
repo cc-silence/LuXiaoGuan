@@ -152,6 +152,14 @@ def combo_popup_stylesheet(light_theme):
                          _read_stylesheet_text(THEMES_DIR / filename)))
 
 
+def combo_popup_container_stylesheet(light_theme):
+    """Style the native combo popup frame, whose exposed margins use its own palette."""
+    background = "#f3f6fb" if light_theme else "#1d2126"
+    border = "#c5cfde" if light_theme else "#39414c"
+    return ("QFrame#winboxComboPopupContainer { background-color: " + background +
+            "; border: 1px solid " + border + "; }")
+
+
 def _read_stylesheet_text(path):
     """读取并缓存主题文本，避免预览明暗主题时反复同步访问磁盘。
 

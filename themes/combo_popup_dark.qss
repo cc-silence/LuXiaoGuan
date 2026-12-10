@@ -6,6 +6,16 @@ QComboBox QAbstractItemView, QAbstractItemView[winboxComboPopup="true"] {
     selection-background-color: #354456;
     selection-color: #f1f3f5;
 }
+QComboBox QAbstractItemView::viewport, QAbstractItemView[winboxComboPopup="true"]::viewport {
+    background-color: #1d2126;
+}
+QComboBox QAbstractItemView QScrollBar:vertical,
+QComboBox QAbstractItemView QScrollBar:horizontal,
+QAbstractItemView[winboxComboPopup="true"] QScrollBar:vertical,
+QAbstractItemView[winboxComboPopup="true"] QScrollBar:horizontal {
+    background-color: #1d2126;
+    border: none;
+}
 
 QComboBox:disabled, QComboBox:disabled:hover,
 #settingsWindowFrame QComboBox:disabled, #settingsWindowFrame QComboBox:disabled:hover {
