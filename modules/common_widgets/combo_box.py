@@ -5,7 +5,7 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QComboBox, QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
-from modules.dialog_theme import combo_popup_stylesheet, detect_light_theme
+from modules.dialog_theme import combo_popup_container_stylesheet, combo_popup_stylesheet, detect_light_theme
 from modules.ui_scale_manager import UiScaleManager
 
 
@@ -84,6 +84,10 @@ class CommonComboBox(QComboBox):
             self._popup_view = view
             view.setProperty("winboxComboPopup", True)
             view.setItemDelegate(ComboPopupDelegate(view))
+            container = view.parentWidget()
+            if container is not None:
+                container.setObjectName("winboxComboPopupContainer")
+                self._popup_container = container
         self.set_light_theme(detect_light_theme(self, getattr(self, "_popup_light", False)))
         return view
 
@@ -120,6 +124,11 @@ class CommonComboBox(QComboBox):
             self._popup_stylesheet = stylesheet
         if view.styleSheet() != stylesheet:
             view.setStyleSheet(stylesheet)
+        container = getattr(self, "_popup_container", None)
+        if container is not None:
+            container_stylesheet = scale.scale_stylesheet(combo_popup_container_stylesheet(light))
+            if container.styleSheet() != container_stylesheet:
+                container.setStyleSheet(container_stylesheet)
 
     def changeEvent(self, event):
         super().changeEvent(event)

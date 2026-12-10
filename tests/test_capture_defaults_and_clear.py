@@ -1,4 +1,5 @@
 """Capture defaults and clearing completion markers are consistent with visible rows."""
+import json
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,17 +17,51 @@ from modules.main_pages.packet_capture.openwrt.capture_tool_panel import Capture
 
 
 class CaptureDefaultsAndClearTests(unittest.TestCase):
-    def test_scan_defaults_to_one_twenty_but_saved_values_survive(self):
+    def test_single_target_timeout_defaults_to_one_twenty_and_is_transient(self):
         with TemporaryDirectory() as folder:
             manager=CaptureSettingsManager(Path(folder)/'settings.json')
             for settings in ({},{'openwrt':{'scan_seconds':'bad','idle_timeout_seconds':'bad'}}):
                 values=manager.normalize(settings)['openwrt']
-                self.assertEqual((values['scan_seconds'],values['idle_timeout_seconds']),(120,60))
+                self.assertEqual((values['scan_seconds'],values['idle_timeout_seconds']),(120,120))
+            # 单目标超时不再从配置继承：旧版本保存的 180 也会回到默认 120。
             values=manager.normalize({'openwrt':{'scan_seconds':24,'idle_timeout_seconds':180}})['openwrt']
-            self.assertEqual((values['scan_seconds'],values['idle_timeout_seconds']),(24,180))
+            self.assertEqual((values['scan_seconds'],values['idle_timeout_seconds']),(24,120))
         panel=CaptureToolPanel({})
-        self.assertEqual((panel.scan_seconds.value(),panel.capture_seconds.value()),(120,60))
-        panel.deleteLater();APP.processEvents()
+        try:
+            self.assertEqual((panel.scan_seconds.value(),panel.capture_seconds.value()),(120,120))
+            # 即使外部传入旧值，面板也只从默认 120 开始。
+            panel.load_settings({'idle_timeout_seconds':180})
+            self.assertEqual(panel.capture_seconds.value(),120)
+            # 本次运行内的修改仍用于执行，但不进入写回配置的收集结果。
+            panel.capture_seconds.setValue(300)
+            self.assertEqual(panel.collect_settings()['idle_timeout_seconds'],300)
+            self.assertNotIn('idle_timeout_seconds',panel.collect_settings(include_transient=False))
+        finally:
+            panel.deleteLater();APP.processEvents()
+
+    def test_old_saved_single_target_timeout_is_removed_from_disk_on_load(self):
+        with TemporaryDirectory() as folder:
+            folder=Path(folder)
+            manager=CaptureSettingsManager()
+            # 真实用户使用拆分双存：覆盖到临时目录，避免读写本机配置。
+            manager._primary_dir=folder/'user'/'capture'
+            manager._mirror_dir=folder/'app'/'capture'
+            stale={'scan_seconds':30,'idle_timeout_seconds':60}
+            for directory in (manager._primary_dir,manager._mirror_dir):
+                directory.mkdir(parents=True,exist_ok=True)
+                (directory/'openwrt_settings.json').write_text(json.dumps(stale),encoding='utf-8')
+            values=manager.load()['openwrt']
+            self.assertEqual((values['scan_seconds'],values['idle_timeout_seconds']),(30,120))
+            # 升级读取时就把旧值写回 120，磁盘两份都不再保留 60。
+            for directory in (manager._primary_dir,manager._mirror_dir):
+                on_disk=json.loads((directory/'openwrt_settings.json').read_text(encoding='utf-8'))
+                self.assertEqual(on_disk['idle_timeout_seconds'],120)
+                self.assertEqual(on_disk['scan_seconds'],30)
+            # 已经是 120 的配置读取时不改写文件。
+            clean=(manager._primary_dir/'openwrt_settings.json')
+            before=clean.read_bytes()
+            manager.load()
+            self.assertEqual(clean.read_bytes(),before)
 
     def test_clear_includes_current_artifact_targets_with_privacy_on_or_off(self):
         for enabled in (False,True):

@@ -1,7 +1,11 @@
 /* All combo popup geometry. Table indicators retain their original size. */
 QComboBox QAbstractItemView, QAbstractItemView[winboxComboPopup="true"] {
-    padding: 4px 0px;
+    padding: 0px;
     outline: 0;
+}
+QComboBox QAbstractItemView::viewport, QAbstractItemView[winboxComboPopup="true"]::viewport {
+    background-color: palette(base);
+    border: none;
 }
 QComboBox QAbstractItemView::item, QAbstractItemView[winboxComboPopup="true"]::item {
     padding: 2px 8px;
