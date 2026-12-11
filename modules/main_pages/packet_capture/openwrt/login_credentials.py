@@ -87,7 +87,7 @@ class LoginCredentials(QObject):
             def loaded(value, error):
                 if token != self._token():
                     return
-                if error is not None or not value:
+                if error is not None:
                     page._restore_password_preference()
                     if error is not None:
                         self._report(error)

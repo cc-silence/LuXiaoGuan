@@ -208,6 +208,28 @@ class LoginIntegrationTests(unittest.TestCase):
         continuation.assert_called_once()
         self.assertEqual(self.jobs, [])
 
+    def test_first_empty_remember_selection_survives_read_and_real_login(self):
+        self.page.connection.remember_password.setChecked(True)
+        self.assertEqual(self.jobs[-1][0], "read")
+        self.finish(value="")
+        self.assertTrue(self.page.connection.remember_password.isChecked())
+        self.assertTrue(self.page._remember_password_preference)
+        self.assertEqual(self.page.connection.password.text(), "")
+        self.service.openwrt_backend.connect = Mock()
+        count = len(self.jobs)
+        settings = self.page.connection.collect()
+        self.service._start_openwrt_worker.reset_mock()
+        self.ui.before_login(settings,
+            lambda: self.service.connect_openwrt_async(settings))
+        try:
+            self.service._start_openwrt_worker.assert_called_once()
+            self.service._start_openwrt_worker.call_args.args[1](None)
+            self.assertEqual(self.service.openwrt_backend.connect.call_args.args[1], "")
+            self.assertEqual(len(self.jobs), count)
+            self.assertTrue(self.page.connection.remember_password.isChecked())
+        finally:
+            self.service.task_controller.finish()
+
     def test_empty_remembered_login_connects_without_touching_stored_password(self):
         with QSignalBlocker(self.page.connection.remember_password):
             self.page.connection.remember_password.setChecked(True)

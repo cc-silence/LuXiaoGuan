@@ -53,6 +53,7 @@ def _disconnect_original(service, task, result, reason):
         return
     result["relogin_required"] = True
     result["logout_requested"] = owner.disconnect_openwrt_async()
+    result["note"] = result.get("note") or reason
     if result["logout_requested"]:
         result["note"] += "\n" + reason + "\uff0c\u6b63\u5728\u9000\u51fa\u5f53\u524d\u767b\u5f55\u3002\u8bf7\u5230\u201c\u8def\u7531\u5668\u767b\u5f55\u201d\u6309\u4e0a\u8ff0\u63d0\u793a\u91cd\u65b0\u767b\u5f55\u3002"
     else:

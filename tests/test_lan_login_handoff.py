@@ -142,3 +142,58 @@ class LanLoginHandoffTests(unittest.TestCase):
         self.assertTrue(completed.at(0)[1]["logout_requested"])
         self.assertFalse(owner.task_controller.busy)
         self.assertFalse(owner._openwrt_workers)
+
+
+class HandoffReentrancyTests(unittest.TestCase):
+    def test_cancel_modal_cannot_start_remaining_readonly_request(self):
+        fixture, task, result = LanLoginHandoffTests().fixture()
+        owner = Owner(fixture.manager.ssh, Mock())
+        self.addCleanup(owner.deleteLater)
+        owner.disconnect_openwrt_async = Mock(return_value=True)
+        service = RouterManagementService(owner)
+        service.current = task
+        owner.task_controller.begin("router_management", task[0])
+        service.queue.extend((
+            ("read-one", "common_read", {}, task[3], task[4], threading.Event()),
+            ("read-two", "common_read", {}, task[3], task[4], threading.Event())))
+        service._diagnostic_tasks.update({key: Mock() for key in ("read-one", "read-two")})
+        owner._start_openwrt_worker = Mock()
+        # File-browse cancellation displays a modal dialog and processes activity.
+        service.failed.connect(lambda *_: service._drain())
+        service._success(result)
+        owner._start_openwrt_worker.assert_not_called()
+        self.assertIsNone(service.current)
+        self.assertFalse(service.queue)
+        owner.disconnect_openwrt_async.assert_called_once()
+
+    def test_real_connection_task_holds_readonly_queue_until_disconnect_finishes(self):
+        from modules.capture_services.capture_service import CaptureService
+        owner = CaptureService()
+        self.addCleanup(owner.deleteLater)
+        ssh = owner.openwrt_backend.ssh_client
+        ssh._client = object()
+        # The real SSH connected property needs an active transport.
+        client = Mock()
+        client.get_transport.return_value.is_active.return_value = True
+        client.get_transport.return_value.get_remote_server_key.return_value.asbytes.return_value = b"synthetic-key"
+        ssh._client = client
+        owner._start_openwrt_worker = Mock()
+        self.assertTrue(owner.disconnect_openwrt_async())
+        try:
+            key = owner.router_management.submit("common_read", config="network")
+            self.assertIsNone(owner.router_management.current)
+            self.assertIn(key, [item[0] for item in owner.router_management.queue])
+            self.assertTrue(all(item[1] in owner.router_management.READ_ONLY
+                                for item in owner.router_management.queue))
+            self.assertEqual(owner._start_openwrt_worker.call_count, 1)
+        finally:
+            owner.router_management.shutdown()
+            owner.task_controller.finish()
+            ssh._client = None
+
+    def test_missing_note_does_not_interrupt_result_publication(self):
+        service, task, result = LanLoginHandoffTests().fixture()
+        result.pop("note")
+        disconnect_after_lan_change(service, task, result)
+        self.assertTrue(result["logout_requested"])
+        self.assertTrue(result["note"])

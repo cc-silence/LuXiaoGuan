@@ -33,6 +33,7 @@ class RouterManagementService(QObject):
         self.policy_status = None
         self._policy_connection = None
         self._publishing_key = None
+        self._login_handoff = False
         from .lan_force_retry import LanForceRetry
         self._force_retry = LanForceRetry()
         from .factory_reset_credentials import FactoryResetCredentials
@@ -96,7 +97,10 @@ class RouterManagementService(QObject):
 
     @Slot()
     def _drain(self):
-        if self.current or not self.queue or self.owner._shutting_down:
+        if self.current or not self.queue or self.owner._shutting_down or self._login_handoff:
+            return
+        # Reads may overlap capture, but never connection establishment or teardown.
+        if self.owner.task_controller.busy and self.owner.task_controller.snapshot()[1] == "connect":
             return
         item = self.queue[0]
         if self.owner.is_busy and item[1] not in self.READ_ONLY:
@@ -293,9 +297,15 @@ class RouterManagementService(QObject):
         if self.current[1] == 'password_change':
             from .router_password_actions import accept_password_result
             accept_password_result(self, value)
-        self._finish(bool((self.current[1] == 'file_batch' and value.get('error')) or (isinstance(value, dict) and value.get('outcome') in {'uncertain','restored'})))
-        from .lan_login_handoff import disconnect_after_configuration
-        disconnect_after_configuration(self, completed_task, value)
+        # Cancellation notifications can enter a modal event loop. Keep reads queued
+        # until the completed writer has handed ownership to the disconnect task.
+        self._login_handoff = True
+        try:
+            self._finish(bool((self.current[1] == 'file_batch' and value.get('error')) or (isinstance(value, dict) and value.get('outcome') in {'uncertain','restored'})))
+            from .lan_login_handoff import disconnect_after_configuration
+            disconnect_after_configuration(self, completed_task, value)
+        finally:
+            self._login_handoff = False
         self._publishing_key = key
         try:
             self.completed.emit(key, value)
