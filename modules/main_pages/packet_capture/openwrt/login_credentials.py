@@ -107,16 +107,16 @@ class LoginCredentials(QObject):
             self._report("\u5bc6\u7801\u5b58\u50a8\u64cd\u4f5c\u5c1a\u672a\u5b8c\u6210\uff0c\u8bf7\u5b8c\u6210\u540e\u518d\u767b\u5f55\u3002")
             return
         self.intent += 1
+        password = page.connection.password.text()
+        if not password:
+            continuation()
+            return
         if not settings.get("remember_password"):
             # Unchecking the preference already verified deletion in sync().
             # Memory-only login must also work without a desktop keyring provider.
             continuation()
             return
         token, connection = self._token(), page.connection.collect()
-        password = page.connection.password.text()
-        if not password:
-            self._report("\u8bf7\u8f93\u5165\u5bc6\u7801\uff0c\u6216\u53d6\u6d88\u8bb0\u4f4f\u5bc6\u7801\u540e\u767b\u5f55\u3002")
-            return
         operation = "write"
 
         def finished(_value, error):

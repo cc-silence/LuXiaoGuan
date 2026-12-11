@@ -208,13 +208,102 @@ class LoginIntegrationTests(unittest.TestCase):
         continuation.assert_called_once()
         self.assertEqual(self.jobs, [])
 
-    def test_empty_remembered_login_never_deletes_stored_password(self):
+    def test_empty_remembered_login_connects_without_touching_stored_password(self):
         with QSignalBlocker(self.page.connection.remember_password):
             self.page.connection.remember_password.setChecked(True)
         continuation = Mock()
         self.ui.before_login(self.page.collect_settings(), continuation)
-        continuation.assert_not_called()
+        continuation.assert_called_once()
         self.assertEqual(self.jobs, [])
+        self.assertTrue(self.page.connection.remember_password.isChecked())
+        self.page.info_panel.append_info.assert_not_called()
+
+
+    def test_empty_login_waits_for_reads_then_preserves_explicit_empty_input(self):
+        for source in ("sync", "load"):
+            with self.subTest(source=source):
+                with QSignalBlocker(self.page.connection.remember_password):
+                    self.page.connection.remember_password.setChecked(True)
+                getattr(self.ui, source)()
+                job_count = len(self.jobs)
+                continuation = Mock()
+                intent = self.ui.intent
+                self.ui.before_login(self.page.collect_settings(), continuation)
+                continuation.assert_not_called()
+                self.assertEqual(self.ui.intent, intent)
+                self.finish(value="stored synthetic")
+                self.page.connection.password.clear()
+                self.page.info_panel.reset_mock()
+                self.ui.before_login(self.page.collect_settings(), continuation)
+                continuation.assert_called_once()
+                self.assertGreater(self.ui.intent, intent)
+                self.assertEqual(len(self.jobs), job_count)
+                self.assertEqual(self.page.connection.password.text(), "")
+                self.assertEqual(self.service.openwrt_password(), "")
+                self.assertTrue(self.page.connection.remember_password.isChecked())
+                self.assertEqual(self.ui.pending, 0)
+                self.page.info_panel.append_info.assert_not_called()
+
+    def test_delayed_read_does_not_replace_input_cleared_back_to_empty(self):
+        self.page.connection.remember_password.setChecked(True)
+        self.page.connection.password.setText("synthetic")
+        self.page.connection.password.clear()
+        self.finish(value="stored synthetic")
+        self.assertEqual(self.page.connection.password.text(), "")
+        count = len(self.jobs)
+        continuation = Mock()
+        self.ui.before_login(self.page.collect_settings(), continuation)
+        continuation.assert_called_once()
+        self.assertEqual(len(self.jobs), count)
+
+    def test_empty_login_still_waits_for_pending_write_or_delete(self):
+        self.page.connection.password.setText("synthetic")
+        self.page.connection.remember_password.setChecked(True)
+        self.page.connection.password.clear()
+        continuation = Mock()
+        self.ui.before_login(self.page.collect_settings(), continuation)
+        continuation.assert_not_called()
+        self.finish()
+        self.page.connection.remember_password.setChecked(False)
+        self.ui.before_login(self.page.collect_settings(), continuation)
+        continuation.assert_not_called()
+        self.finish()
+        self.ui.before_login(self.page.collect_settings(), continuation)
+        continuation.assert_called_once()
+
+    def test_real_login_action_passes_empty_password_and_preserves_windows_route(self):
+        from types import SimpleNamespace
+        from modules.main_pages.packet_capture_page import PacketCapturePage
+        with QSignalBlocker(self.page.connection.remember_password):
+            self.page.connection.remember_password.setChecked(True)
+        settings = self.page.collect_settings()
+        self.service.openwrt_backend.connect = Mock()
+        self.service.validate_openwrt_settings = Mock(return_value=settings)
+        owner = SimpleNamespace(
+            capture_service=self.service,
+            openwrt_tab=SimpleNamespace(login_page=self.page,
+                connection_settings=lambda: dict(settings)),
+            settings={"openwrt": {}}, _save_settings_with_feedback=Mock(return_value=True),
+            _connect_with_saved_credentials=Mock())
+        with patch.object(self.service, "save_openwrt_password_preference") as save:
+            PacketCapturePage._handle_openwrt_action(owner, "connect")
+            owner._connect_with_saved_credentials.assert_called_once_with(settings)
+            save.assert_not_called()
+            self.assertEqual(self.jobs, [])
+            self.assertEqual(self.service.openwrt_password(), "")
+            owner._connect_with_saved_credentials.reset_mock()
+            with patch("modules.main_pages.packet_capture.openwrt.login_credentials.is_linux",
+                       return_value=False):
+                PacketCapturePage._handle_openwrt_action(owner, "connect")
+            save.assert_called_once_with(settings)
+            owner._connect_with_saved_credentials.assert_called_once_with(settings)
+            self.assertEqual(self.jobs, [])
+        self.assertTrue(self.service.connect_openwrt_async(settings))
+        try:
+            self.service._start_openwrt_worker.call_args.args[1](None)
+            self.assertEqual(self.service.openwrt_backend.connect.call_args.args[1], "")
+        finally:
+            self.service.task_controller.finish()
 
 
 class PasswordHandoffTests(unittest.TestCase):

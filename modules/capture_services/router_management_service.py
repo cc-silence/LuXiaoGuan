@@ -294,8 +294,8 @@ class RouterManagementService(QObject):
             from .router_password_actions import accept_password_result
             accept_password_result(self, value)
         self._finish(bool((self.current[1] == 'file_batch' and value.get('error')) or (isinstance(value, dict) and value.get('outcome') in {'uncertain','restored'})))
-        from .lan_login_handoff import disconnect_after_lan_change
-        disconnect_after_lan_change(self, completed_task, value)
+        from .lan_login_handoff import disconnect_after_configuration
+        disconnect_after_configuration(self, completed_task, value)
         self._publishing_key = key
         try:
             self.completed.emit(key, value)
