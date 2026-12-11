@@ -232,7 +232,9 @@ class PacketCapturePage(QFrame):
     def _save_openwrt_settings(self):
         """保存 OpenWrt 普通设置，明确不收集密码控件内容。"""
 
-        self.settings["openwrt"].update(self.openwrt_tab.collect_settings())
+        self.settings["openwrt"].update(
+            self.openwrt_tab.collect_settings(include_transient=False)
+        )
         # 已抓名单由常驻服务维护，这里合并后一起落盘，不经过页面表单。
         self.settings["openwrt"]["verified_bssids"] = (
             self.capture_service.verified_history_snapshot()

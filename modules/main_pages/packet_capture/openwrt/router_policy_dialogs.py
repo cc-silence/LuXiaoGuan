@@ -114,7 +114,10 @@ def review_text(review):
         else:
             lines.append(row["old"]+" → "+row["name"]+"；新地址："+row["mac"])
     ap=review.get("new_ap")
-    if ap:lines.extend(["","\u65b0 2.4G Wi-Fi\uff1a"+ap["ssid"],"\u65b0\u70ed\u70b9\u5bc6\u7801\uff1a"+ap["password"],"\u65b0\u65e0\u7ebf\u5730\u5740\uff1a"+ap["mac"],
+    if ap:
+        country_line=("\u56fd\u5bb6\u4ee3\u7801\uff1a"+ap["country"] if ap.get("country")
+                      else "\u56fd\u5bb6\u4ee3\u7801\uff1a\u8bbe\u5907\u4e0d\u652f\u6301 CN\uff0c\u4fdd\u6301\u539f\u8bbe\u7f6e")
+        lines.extend(["",country_line,"","\u65b0 2.4G Wi-Fi\uff1a"+ap["ssid"],"\u65b0\u70ed\u70b9\u5bc6\u7801\uff1a"+ap["password"],"\u65b0\u65e0\u7ebf\u5730\u5740\uff1a"+ap["mac"],
                         "\u5148\u786e\u8ba4\u65b0\u70ed\u70b9\u53d1\u5c04\u6210\u529f\uff0c\u518d\u5220\u9664\uff1a"+ "\u3001".join(review.get("delete_defaults",[]))])
     if review.get("new_address"):lines.extend(["","\u4ee5\u540e\u5fc5\u987b\u4f7f\u7528 "+review["new_address"]+" \u767b\u5f55\u8def\u7531\u5668\uff0c\u65e7\u5730\u5740\u5c06\u5931\u6548\u3002"])
     if review.get("new_address") and review.get("client_network"):

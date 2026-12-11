@@ -105,7 +105,8 @@ def switch_channel(name, manifest):
     if old:
         backup=auth.ROOT/'build/publishing/github-channel-backups'/str(old['id'])
         backup.parent.mkdir(parents=True,exist_ok=True)
-        backup.write_bytes(command('release','download',CHANNEL_TAG,'--pattern',name,'--output','-','--repo',REPOSITORY))
+        backup.write_bytes(command('api','-H','Accept: application/octet-stream',
+                                   'repos/'+REPOSITORY+'/releases/assets/'+str(old['id'])))
     with tempfile.TemporaryDirectory(prefix='github-channel-') as tmp:
         path=Path(tmp)/name;path.write_bytes(raw)
         command('release','upload',CHANNEL_TAG,path,'--clobber','--repo',REPOSITORY)

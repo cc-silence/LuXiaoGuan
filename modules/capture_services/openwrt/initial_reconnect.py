@@ -49,7 +49,7 @@ def apply_initial(owner,review,snapshot,cancel,report,backup_note='',store=None)
     from modules.platform_services.static_network import for_recovery
     migration=for_recovery(_recovery(owner,snapshot,operations))
     store=store or ReconnectStore()
-    ap={k:review['new_ap'][k] for k in ('section','radio','ssid','mac')}
+    ap={k:review['new_ap'][k] for k in ('section','radio','ssid','mac','country') if k in review['new_ap']}
     receipt=dict(schema=1,fingerprint=owner.fingerprint,target=review.get('new_address') or owner._apply_host,
                  state='prepared',operations=operations,ap=ap,service=review.get('service'),files={},file_backup=None,
                  file_token=None,migration_plan=migration.plan if migration else None)

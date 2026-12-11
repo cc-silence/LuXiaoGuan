@@ -1,8 +1,8 @@
 {
-  "version": "1.2.4",
+  "version": "1.3.1",
   "display_name": "\u8def\u5c0f\u7ba1",
   "product_name": "LuXiaoGuan",
   "source_sha256": "791916ccd6e18055c0d5fbbb2258ef2f48b13fc7549dee92ae1b03681d9feb89",
   "builder_sha256": "c8be9691bdc7bf91417e48c1f5fbc2dbbe99c9f127b1069c89c47847688cae78",
-  "sha256": "837625a5172d4f3e7e3a3ff197a0c850298d9bd8ed29061d9eaa77642f70bd4d"
+  "sha256": "c6a36321d6e9cb0267a4f8b8f98d65438bbe597a3bdf45a364ff9c48bc9bac48"
 }

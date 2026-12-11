@@ -1,5 +1,5 @@
 """Rebuild a log projection on demand through the native widget lifecycle."""
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import QPlainTextEdit
 
 
@@ -12,6 +12,13 @@ class ProjectedLogEdit(QPlainTextEdit):
         super().__init__(parent)
         self.projection_pending = False
         self._projection_scroll = None
+        self._rebuild_scheduled = False
+
+    def _schedule_rebuild(self):
+        if self._rebuild_scheduled or not self.projection_pending:
+            return
+        self._rebuild_scheduled = True
+        QTimer.singleShot(0, self._ensure_projection)
 
     def invalidate_projection(self):
         if self.projection_pending:
@@ -23,8 +30,12 @@ class ProjectedLogEdit(QPlainTextEdit):
             # Never leave previously public text available in a visible widget.
             super().clear()
             self.viewport().update()
+            # Rebuild after the current event/paint returns; mutating the
+            # document inside paintEvent can leave the view blank on Windows.
+            self._schedule_rebuild()
 
     def rebuild_projection(self):
+        self._rebuild_scheduled = False
         bar = self.verticalScrollBar()
         position, at_end = self._projection_scroll or (bar.value(), bar.value() == bar.maximum())
         self._projection_scroll = None
@@ -38,6 +49,7 @@ class ProjectedLogEdit(QPlainTextEdit):
             self.setUpdatesEnabled(updates)
 
     def _ensure_projection(self):
+        self._rebuild_scheduled = False
         if self.projection_pending:
             self.rebuild_projection()
 
@@ -71,9 +83,13 @@ class ProjectedLogEdit(QPlainTextEdit):
         super().mousePressEvent(event)
 
     def showEvent(self, event):
-        self._ensure_projection()
         super().showEvent(event)
+        if self.projection_pending:
+            self._schedule_rebuild()
 
     def paintEvent(self, event):
-        self._ensure_projection()
+        if self.projection_pending:
+            # Rebuilding here mutates the document during paint, which can leave
+            # the view blank on Windows. Show empty now and rebuild on the next tick.
+            self._schedule_rebuild()
         super().paintEvent(event)

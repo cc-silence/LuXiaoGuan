@@ -289,3 +289,26 @@ channels. Focused regression evidence is in `test_auto_capture_deploy_guards`,
   router command, argument, package or radio behavior changes; OpenWrt command
   compatibility review is therefore not expanded. Native Debian 12 desktop,
   real-router operation and sustained real-screen load remain unverified.
+
+## 2026-12-11 Capture defaults and initial security policy
+
+- Regular single-target capture defaults to 120 seconds. Legacy persisted
+  settings whose old default was 60 seconds return to 120 seconds; a temporary
+  value changed through the session control is not persisted.
+- Initial security defaults to country CN only when the device explicitly
+  reports CN and the country-setting capability is explicitly `true`. Recheck
+  both conditions immediately before applying. If either check fails, do not
+  change router configuration and do not delete the original hotspot.
+- Offline evidence: `tests.test_capture_defaults_and_clear`,
+  `tests.test_router_policy` and `tests.test_router_policy_cn` passed, 29 tests
+  total, using the project `.venv` unittest environment. Additional runtime
+  fallback coverage in `tests.test_capture_runtime_timeout_defaults` passed 3
+  tests; 32 tests are recorded for this change.
+- Final focused reruns also passed 55 tests covering reconnect behavior and 20
+  adjacent capture/policy UI and apply checks. These overlapping regression
+  checks are evidence only and are not added to the 32 direct checks above.
+- OpenWrt official-source review status: no verified source reference or hash
+  is recorded for this round, so compatibility review is incomplete. This is
+  not an acceptance claim for all supported hardware or OpenWrt releases.
+- Real-router and Debian 12 validation remain pending. No release package was
+  built.
