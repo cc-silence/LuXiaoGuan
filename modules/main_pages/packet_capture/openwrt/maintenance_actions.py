@@ -5,6 +5,8 @@ from PySide6.QtWidgets import QFileDialog
 from .maintenance_review_dialog import MaintenanceReviewDialog
 from modules.common_widgets.common_dialogs import ConfirmDialog, MessageDialog
 from modules.user_errors import user_error
+from modules.platform_services.application_paths import user_desktop_directory
+from modules.platform_services.runtime import is_linux
 from .settings_impacts import DISCONNECT_WARNING
 
 
@@ -33,6 +35,8 @@ class MaintenanceActions:
         snapshot = getattr(self.page.capture_service, "openwrt_snapshot", None)
         device = getattr(snapshot, "device", None)
         default = backup_filename("操作" if before is True else before, device=device)
+        if is_linux():
+            default = str(user_desktop_directory() / default)
         path, _ = QFileDialog.getSaveFileName(self.page, "保存操作前备份" if before else "保存配置备份", default,
                                              "OpenWrt 配置备份 (*.tar.gz)")
         if not path:
