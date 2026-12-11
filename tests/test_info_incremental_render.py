@@ -40,6 +40,8 @@ class IncrementalInfoTests(unittest.TestCase):
             iterator += 1
 
     def test_full_log_drops_only_expired_entries_without_replay(self):
+        self.panel.show()
+        APP.processEvents()
         self.panel.append_info("\n".join(f"line {i}" for i in range(2000)))
         with patch.object(self.panel, "_refresh_privacy", wraps=self.panel._refresh_privacy) as replay, \
              patch.object(self.panel, "_append_rendered", wraps=self.panel._append_rendered) as render:

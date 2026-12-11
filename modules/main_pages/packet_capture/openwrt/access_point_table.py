@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 
-from PySide6.QtCore import Qt, QTimer, Signal, QSignalBlocker
+from PySide6.QtCore import Qt, QMetaObject, Signal, QSignalBlocker, Slot
 from PySide6.QtGui import QAction, QColor, QFont, QFontMetrics
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QMenu, QTableWidget, QTableWidgetItem, QStyle, QStyleOptionViewItem
 
@@ -310,6 +310,14 @@ class AccessPointTable(QTableWidget):
         self._apply_mask_to_rows()
         if notify:
             self.maskingChanged.emit()
+
+    def restore_mask_identity_history(self, ssids=(), bssids=(), *, overflow=False):
+        """Restore identities so existing log text stays locally masked."""
+        self._ssid_values = ssids if isinstance(ssids, set) else set(ssids)
+        self._bssid_values = bssids if isinstance(bssids, set) else set(bssids)
+        self._identity_overflow = bool(overflow)
+        self._local_mask_cache_key = None
+        self._local_mask_cache = None
 
     def _on_eye_clicked(self, section):
         """表头眼睛翻转对应列掩码；排序不受影响。"""
@@ -709,7 +717,11 @@ class AccessPointTable(QTableWidget):
             return
         if section >= 0 and not self._updating:
             self._sort_preference = (section, order)
-        QTimer.singleShot(0, self._renumber_rows)
+        QMetaObject.invokeMethod(self, "_renumber_rows_queued", Qt.QueuedConnection)
+
+    @Slot()
+    def _renumber_rows_queued(self):
+        self._renumber_rows()
 
     def selected_bssids(self):
         """返回当前勾选的 BSSID 元组，不读取服务层。"""

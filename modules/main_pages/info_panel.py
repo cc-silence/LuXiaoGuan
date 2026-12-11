@@ -24,7 +24,7 @@ from modules.dialog_theme import create_themed_menu
 from modules.ui_scale_manager import UiScaleManager
 from modules.icon_utils import get_theme_icon, get_visibility_icon
 from modules.common_widgets.auto_hide_scroll_bar import AutoHideScrollBar
-from modules.common_widgets.projected_log_edit import ProjectedLogEdit
+from modules.common_widgets.projected_log_edit import create_projected_log_edit
 
 
 from modules.log_export_actions import LogExportActions
@@ -83,7 +83,7 @@ class InfoPanel(LogExportActions, QFrame):
         layout.setSpacing(0)
 
         # 只读信息文本框；diagnostic 层级仅保留在导出日志中
-        self.info_box = ProjectedLogEdit(self)
+        self.info_box = create_projected_log_edit(self)
         self.info_box.projectionRequested.connect(self._render_projection)
         self.info_box.setObjectName("downloadInfoBox")
         self.info_box.setAttribute(Qt.WA_StyledBackground, True)
@@ -219,7 +219,7 @@ class InfoPanel(LogExportActions, QFrame):
                 self._entries.popleft()
                 self._entry_bytes -= self._entry_sizes.popleft()
                 removed_count += 1
-        if self.info_box.projection_pending:
+        if self.info_box.defer_hidden_projection() or self.info_box.projection_pending:
             return
         self._trim_rendered_entries(min(removed_count, previous_count))
         retained = retained[max(0, removed_count - previous_count):]

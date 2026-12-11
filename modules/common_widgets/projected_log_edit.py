@@ -20,6 +20,10 @@ class ProjectedLogEdit(QPlainTextEdit):
         self._rebuild_scheduled = True
         QTimer.singleShot(0, self._ensure_projection)
 
+    def defer_hidden_projection(self):
+        """Keep the existing rendering policy unless the platform opts in."""
+        return False
+
     def invalidate_projection(self):
         if self.projection_pending:
             return
@@ -93,3 +97,12 @@ class ProjectedLogEdit(QPlainTextEdit):
             # the view blank on Windows. Show empty now and rebuild on the next tick.
             self._schedule_rebuild()
         super().paintEvent(event)
+
+
+def create_projected_log_edit(parent=None):
+    """Select the local display policy without changing Windows rendering."""
+    from modules.platform_services.runtime import current_os, LINUX
+    if current_os() == LINUX:
+        from .linux_projected_log_edit import LinuxProjectedLogEdit
+        return LinuxProjectedLogEdit(parent)
+    return ProjectedLogEdit(parent)

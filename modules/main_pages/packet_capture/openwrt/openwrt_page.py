@@ -12,6 +12,15 @@ from .router_login_page import RouterLoginPage
 from .router_dependency_page import RouterDependencyPage
 
 
+def create_openwrt_page(*args, **kwargs):
+    """Use the Linux view lifetime policy without changing Windows pages."""
+    from modules.platform_services.runtime import current_os, LINUX
+    if current_os() == LINUX:
+        from .linux_page_lifecycle import LinuxOpenWrtPage
+        return LinuxOpenWrtPage(*args, **kwargs)
+    return OpenWrtPage(*args, **kwargs)
+
+
 class OpenWrtCapturePage(QWidget):
     """“常规抓包”页面：共享 AP 表、进度条和右侧工具栏。
 
@@ -23,6 +32,7 @@ class OpenWrtCapturePage(QWidget):
     columnWidthsChanged = Signal(object)
     settingsChanged = Signal()
     pageChanged = Signal(str)
+    idleRequested = Signal()
 
     def __init__(self, service, settings, info_panel=None, parent=None):
         super().__init__(parent)
@@ -49,6 +59,9 @@ class OpenWrtCapturePage(QWidget):
             bool(settings.get("mask_ssid_column", False)),
             notify=False,
         )
+        restore_mask_history = getattr(parent, "_restore_capture_mask_history", None)
+        if restore_mask_history is not None:
+            restore_mask_history(self.access_points)
         self.access_points.maskingChanged.connect(self._on_masking_changed)
         self.access_points.maskingChanged.connect(self._sync_display_privacy)
         self.access_points.privacyDisplayChanged.connect(self._sync_display_privacy)

@@ -25,6 +25,11 @@ Exact limits and baseline suite failure: [validation](linux-desktop-actions-vali
 | CAP-06 | 进程仍存在或身份不明 | 保留恢复凭据；不误杀复用进程编号的其他程序；读取失败不等于已退出 | tests/test_process_stop_verification.py; tests/test_process_recovery_boundaries.py |
 | CAP-07 | 上次清理未完成又点抓包 | 预检前阻止；提示断开后重登同一路由器，清理成功后再扫描；失败则导出日志 | tests/test_process_stop_verification.py; tests/test_initial_reconnect.py |
 | CAP-08 | 取消、扫描和连续抓包 | 保留已有取消、所有权、射频恢复及已有可用包跳过行为 | tests/test_scan_takeover.py; tests/test_handshake_rounds.py; tests/test_capture_monitor_cleanup.py |
+| CAP-16 | Linux 空闲窗口释放 | 离开常规抓包页后仅在服务空闲、没有弹窗/导出/探测时释放页面；再次进入重放服务快照并恢复临时参数、表格/筛选/分隔状态；Windows 保持原页面缓存 | tests.test_linux_page_lifecycle; tests.test_linux_settings_lazy |
+
+CAP-16 离线检查通过；采用 Linux offscreen Qt，不涉及路由器命令。Debian 12 实机界面与持续使用下的真实内存变化待验证；Windows 通过策略模拟核对旧的页面缓存路径，未在 Windows 实机验收。
+
+2026-12-11 提交前复核：补充“释放前未开启隐藏、重建后才开启隐藏”的回归，确认旧日志的热点名称和无线地址仍被遮盖。历史身份沿用原有 50000 项上限，不随隐藏开关丢弃；Windows 页面缓存策略不变。相关内存、页面生命周期、设置延迟构造、日志增量和弹窗检查共 36 项通过（Debian 13.8 / PySide6 6.8.2.1 / offscreen）；Windows 和 Debian 12 实机待复测。
 
 本轮离线结果和源码哈希见 [验证记录](capture-feedback-validation-20261114.json)。以该文件的 success、failures、errors、skips 为准，不把跳过算通过。CAP-01 至 CAP-08 的真路由器验收均待验证。
 

@@ -1,4 +1,6 @@
 """Embedded settings page with immediate persistence and scoped appearance."""
+import sys
+
 from .identity import DISPLAY_NAME
 from PySide6.QtCore import Qt, QSignalBlocker, Signal
 from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame
@@ -83,8 +85,14 @@ class RouterSettings(QFrame):
         layout.addWidget(self.diagnostic_log_section)
         layout.addStretch()
         self.pages.addWidget(appearance)
-        self.proxy_config_manager = ProxyConfigManager()
-        self.pages.addWidget(build_proxy_page(self, immediate=True))
+        self._proxy_page_placeholder = None
+        if sys.platform == "linux":
+            self._proxy_page_placeholder = QFrame(self.pages)
+            self._proxy_page_placeholder.setObjectName("settingsDeferredPage")
+            self.pages.addWidget(self._proxy_page_placeholder)
+        else:
+            self.proxy_config_manager = ProxyConfigManager()
+            self.pages.addWidget(build_proxy_page(self, immediate=True))
         self.update_page = None
         self.cracker_update_page = None
         self._deferred_page_placeholders = []
@@ -99,6 +107,8 @@ class RouterSettings(QFrame):
 
     def _ensure_page(self, index):
         """Create heavyweight update pages only when their tab is selected."""
+        if index == 1 and self._proxy_page_placeholder is not None:
+            return self._ensure_proxy_page()
         if index not in (2, 3):
             return self.pages.widget(index)
         if index == 2 and self.update_page is not None:
@@ -121,6 +131,26 @@ class RouterSettings(QFrame):
         self.pages.insertWidget(position, page)
         self.sync_appearance()
         self.pages.setCurrentWidget(page)
+        return page
+
+    def _ensure_proxy_page(self):
+        """Build the Linux proxy editor once, without selecting adjacent tabs."""
+        self.sync_appearance()
+        self.proxy_config_manager = ProxyConfigManager()
+        page = build_proxy_page(self, immediate=True)
+        placeholder = self._proxy_page_placeholder
+        position = self.pages.indexOf(placeholder)
+        self._proxy_page_placeholder = None
+        # Removing the selected placeholder otherwise selects the update tab and
+        # reenters _ensure_page before the proxy page has been inserted.
+        with QSignalBlocker(self.pages):
+            self.pages.removeWidget(placeholder)
+            self.pages.insertWidget(position, page)
+            self.pages.setCurrentWidget(page)
+        placeholder.deleteLater()
+        # The appearance key is already current, so sync_appearance alone would
+        # skip metrics registered by the newly created widgets.
+        self.scale_manager.apply_bound_metrics(page)
         return page
 
     def _add_row(self, layout, parent, text, combo):
@@ -175,7 +205,8 @@ class RouterSettings(QFrame):
 
     def done(self, result):
         """Flush an active proxy edit before leaving; saved settings never roll back."""
-        if not self._proxy_flush_fn():
+        flush_proxy = getattr(self, "_proxy_flush_fn", None)
+        if flush_proxy is not None and not flush_proxy():
             self.pages.setCurrentIndex(1)
             return
         self.finished.emit(result)

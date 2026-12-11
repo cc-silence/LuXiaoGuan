@@ -11,7 +11,7 @@ from modules.config_manager import ConfigManager
 from modules.config_services.capture_settings_manager import CaptureSettingsManager
 from modules.main_pages.info_panel import InfoPanel
 from modules.main_pages.packet_capture.capture_page_styles import CapturePageStyleManager
-from modules.main_pages.packet_capture.openwrt.openwrt_page import OpenWrtPage
+from modules.main_pages.packet_capture.openwrt.openwrt_page import create_openwrt_page
 from modules.common_widgets.common_dialogs import MessageDialog
 from modules.main_pages.packet_capture.openwrt.confirmation_helpers import confirm_radio_takeover
 from modules.common_widgets.common_dialogs import ConfirmDialog
@@ -74,7 +74,7 @@ class PacketCapturePage(QFrame):
         self.common_info_panel = self._create_info_panel(
             saved_font_delta, "\u5e38\u7528\u8bbe\u7f6e\u64cd\u4f5c\u4fe1\u606f", "", log_category="\u5e38\u7528\u8bbe\u7f6e",
         )
-        self.openwrt_tab = OpenWrtPage(
+        self.openwrt_tab = create_openwrt_page(
             self.capture_service,
             self.settings["openwrt"],
             self.info_panel,

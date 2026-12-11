@@ -101,6 +101,7 @@ class SignalListExportController(QObject):
                 MessageDialog('导出完成', message, self.page).exec()
         elif detail:
             MessageDialog('导出失败', f'无法保存信号列表。\n原因：{detail}\n请检查目录权限，并关闭占用文件的程序后重试。', self.page).exec()
+        self.page.idleRequested.emit()
 
     def dispose(self):
         if self._disposed:
