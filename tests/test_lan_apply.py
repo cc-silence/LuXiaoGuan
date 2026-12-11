@@ -67,6 +67,7 @@ class LanApplyTests(unittest.TestCase):
             return original(action,**values)
         self.channel.call=call
         owner=Owner(self.ssh,self.device);service=RouterManagementService(owner)
+        owner.disconnect_openwrt_async=Mock(return_value=True)
         done=QSignalSpy(service.completed);failed=QSignalSpy(service.failed)
         try:
             with patch("modules.capture_services.openwrt.checked_apply.ApplyChannel",return_value=self.channel):
@@ -74,6 +75,8 @@ class LanApplyTests(unittest.TestCase):
                 wait_for(done,1)
             self.assertEqual(done.count(),1,str([failed.at(i) for i in range(failed.count())]))
             self.assertEqual(failed.count(),0);self.assertEqual(done.at(0)[0],key)
+            owner.disconnect_openwrt_async.assert_called_once_with()
+            self.assertTrue(done.at(0)[1]["logout_requested"])
             self.assertEqual(callbacks,[True]);self.assertFalse(owner.task_controller.busy)
             self.assertFalse(owner._openwrt_workers);self.assertIsNone(service.current)
         finally:gate.set();owner.deleteLater()

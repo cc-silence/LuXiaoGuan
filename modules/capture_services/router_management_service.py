@@ -264,6 +264,7 @@ class RouterManagementService(QObject):
     @Slot(object)
     def _success(self, value):
         key = self.current[0]
+        completed_task = self.current
         offer_item=self.current
         if self.current[1]=="common_save" and value.get("session_restored"):
             ssh=self.manager.ssh
@@ -293,6 +294,8 @@ class RouterManagementService(QObject):
             from .router_password_actions import accept_password_result
             accept_password_result(self, value)
         self._finish(bool((self.current[1] == 'file_batch' and value.get('error')) or (isinstance(value, dict) and value.get('outcome') in {'uncertain','restored'})))
+        from .lan_login_handoff import disconnect_after_lan_change
+        disconnect_after_lan_change(self, completed_task, value)
         self._publishing_key = key
         try:
             self.completed.emit(key, value)
