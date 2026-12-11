@@ -10,6 +10,11 @@ Local UI lifetime only; no router commands or visual design changed. Windows
 desktop and Debian 12 acceptance remain pending. Evidence and official Qt 6.3.2
 source hash: [review record](review-followup-20261211.md).
 
+Additional local log follow-up: base log refresh and floating-control positioning
+also cancel on destruction. Six new checks plus existing memory/render/page
+checks passed (27 unique tests); Windows policy class exercised on Linux only.
+Windows desktop and Debian 12 acceptance remain pending; see the same review.
+
 ## 2026-12-10 Local desktop icons and output folders
 
 Local-only scope: shared bundled button icons and file-manager launch environment;

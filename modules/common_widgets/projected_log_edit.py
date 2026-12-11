@@ -1,5 +1,5 @@
 """Rebuild a log projection on demand through the native widget lifecycle."""
-from PySide6.QtCore import QTimer, Signal
+from PySide6.QtCore import QMetaObject, Qt, Signal, Slot
 from PySide6.QtWidgets import QPlainTextEdit
 
 
@@ -18,7 +18,7 @@ class ProjectedLogEdit(QPlainTextEdit):
         if self._rebuild_scheduled or not self.projection_pending:
             return
         self._rebuild_scheduled = True
-        QTimer.singleShot(0, self._ensure_projection)
+        QMetaObject.invokeMethod(self, '_ensure_projection', Qt.QueuedConnection)
 
     def defer_hidden_projection(self):
         """Keep the existing rendering policy unless the platform opts in."""
@@ -52,6 +52,7 @@ class ProjectedLogEdit(QPlainTextEdit):
         finally:
             self.setUpdatesEnabled(updates)
 
+    @Slot()
     def _ensure_projection(self):
         self._rebuild_scheduled = False
         if self.projection_pending:

@@ -8,7 +8,7 @@
 
 from collections import deque
 
-from PySide6.QtCore import Qt, QSize, QTimer, QSignalBlocker, Signal
+from PySide6.QtCore import QMetaObject, Qt, QSize, QSignalBlocker, Signal, Slot
 from PySide6.QtGui import QAction, QColor, QFont, QTextCharFormat, QTextCursor, QPalette
 from PySide6.QtWidgets import (
     QFrame,
@@ -155,7 +155,7 @@ class InfoPanel(LogExportActions, QFrame):
             self._refresh_visibility_icon()
             self.zoom_overlay.adjustSize()
             self.zoom_overlay.raise_()
-            QTimer.singleShot(0, self._position_zoom_overlay)
+            QMetaObject.invokeMethod(self, '_position_zoom_overlay', Qt.QueuedConnection)
         else:
             self.zoom_overlay = None
             zoom_row = QHBoxLayout()
@@ -455,6 +455,7 @@ class InfoPanel(LogExportActions, QFrame):
         self._refresh_visibility_icon()
         self.info_box.invalidate_projection()
 
+    @Slot()
     def _position_zoom_overlay(self):
         """将缩放小面板悬浮在信息框右下角，不占用文本布局高度。"""
 

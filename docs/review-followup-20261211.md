@@ -115,3 +115,28 @@ Source compilation, UTF-8 and whitespace checks passed. Windows run 48898267097
 for a8ed203 passed source checks but was still running its offline suite during
 this review. This new fix has not completed Windows CI. Windows native desktop,
 Debian 12 and router acceptance remain pending; no full-platform pass is claimed.
+
+## Third bounded review, 2026-12-12
+
+Two additional instances of the same receiver-lifetime defect were reproduced:
+the base ProjectedLogEdit used on Windows can refresh after deletion, and the
+InfoPanel floating toolbar can position itself after its panel has been deleted.
+Both original paths raised RuntimeError while Python retained the deleted Qt
+wrapper. They now queue explicit receiver slots, using the same Qt 6.3.2
+destruction contract documented above. Rendering remains deferred until after
+paint, refresh requests remain coalesced, and overlay geometry is unchanged.
+Linux retains its existing hidden-document policy. No router command changes.
+
+New tests cover deletion with a pending refresh, deletion before initial overlay
+positioning, deferred/coalesced rendering, read-before-delivery, clear-before-
+delivery, and live overlay geometry. Debian 13.8 / Python 3.13.5 / PySide6 6.8.2.1
+offscreen checks passed: log lifetime/Linux memory/incremental rendering (16),
+and snapshot/page/log lifetime together (17), representing 27 unique tests.
+The Windows base widget was directly instantiated on Linux; this does not count
+as native Windows execution. Compilation, UTF-8, whitespace and source checks
+passed. The source checker emits an existing unrelated escape SyntaxWarning.
+
+GitHub run 48900429498 for b01199f passed source checks; its Windows offline job
+was still running. The preceding a8ed203 run was cancelled after the newer push,
+not a completed pass. This follow-up has not completed Windows CI. Windows
+desktop and Debian 12 native acceptance remain pending.
