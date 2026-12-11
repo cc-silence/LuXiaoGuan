@@ -1,7 +1,8 @@
 """通过 QWidget 原生样式初始化给控件注册过滤器，避免拦截浏览器内部对象。"""
+import sys
 import weakref
 from shiboken6 import isValid
-from PySide6.QtWidgets import QStyleFactory, QWidget
+from PySide6.QtWidgets import QStyle, QWidget
 from .button_focus_style import ButtonFocusStyle
 
 
@@ -12,6 +13,15 @@ class WidgetFilterStyle(ButtonFocusStyle):
         super().__init__(base)
         self.setObjectName(name)
         self.registrations = []
+
+    def styleHint(self, hint, option=None, widget=None, returnData=None):
+        native = super().styleHint(hint, option, widget, returnData)
+        if (sys.platform.startswith("linux")
+                and hint == QStyle.SH_LineEdit_PasswordCharacter
+                and widget is not None and widget.property("routerPasswordMask")):
+            from .password_line_edit import password_mask_character
+            return password_mask_character(widget.font(), native, sys.platform)
+        return native
 
     def polish(self, target):
         result = super().polish(target)
@@ -29,10 +39,11 @@ def ensure_widget_filter_style(app):
     """Create one native-style proxy for focus painting and widget policies."""
     style = getattr(app, '_winbox_widget_filter_style', None)
     if style is None or not isValid(style):
-        base = QStyleFactory.create(app.style().objectName())
-        if base is None:
-            raise RuntimeError('Cannot preserve the current native Qt widget style')
-        style = WidgetFilterStyle(base)
+        registrations = getattr(style, "registrations", [])
+        # Adopt the actual chain before setStyle: Qt then retains it as our child.
+        # Recreating by objectName would discard same-name custom style behavior.
+        style = WidgetFilterStyle(app.style())
+        style.registrations = registrations
         app._winbox_widget_filter_style = style
         app.setStyle(style)
     return style
