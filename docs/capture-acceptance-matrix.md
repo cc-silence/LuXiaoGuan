@@ -1,5 +1,15 @@
 # 抓包验收矩阵
 
+## 2026-12-12 Local snapshot callback lifetime (CAP-16 follow-up)
+
+Offline passed: login and dependency pages drop queued scroll restoration when
+destroyed, while live pages retain the latest snapshot scroll position.
+Tests: tests.test_snapshot_scroll_lifetime (2), tests.test_async_credentials (21),
+tests.test_linux_page_lifecycle (9), Debian 13.8 / PySide6 6.8.2.1 / offscreen.
+Local UI lifetime only; no router commands or visual design changed. Windows
+desktop and Debian 12 acceptance remain pending. Evidence and official Qt 6.3.2
+source hash: [review record](review-followup-20261211.md).
+
 ## 2026-12-10 Local desktop icons and output folders
 
 Local-only scope: shared bundled button icons and file-manager launch environment;

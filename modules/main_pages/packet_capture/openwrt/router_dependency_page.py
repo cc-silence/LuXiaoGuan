@@ -1,6 +1,6 @@
 """OpenWrt 路由器依赖管理页：抓包依赖与常用工具依赖管理。"""
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QMetaObject, Qt, Signal, Slot
 from PySide6.QtWidgets import QLayout, QSizePolicy, QVBoxLayout, QWidget
 
 from modules.common_widgets.bounce_scroll_area import BounceScrollArea
@@ -92,8 +92,9 @@ class RouterDependencyPage(QWidget):
         self.dependencies.set_connected(connected)
         self.dependencies.set_busy(snapshot.task_state not in {"idle", "failed"})
         self.dependencies.apply_snapshot(snapshot)
-        QTimer.singleShot(0, self._restore_snapshot_scroll)
+        QMetaObject.invokeMethod(self, "_restore_snapshot_scroll", Qt.QueuedConnection)
 
+    @Slot()
     def _restore_snapshot_scroll(self):
         self.scroll_area.verticalScrollBar().setValue(self._snapshot_scroll_position)
 

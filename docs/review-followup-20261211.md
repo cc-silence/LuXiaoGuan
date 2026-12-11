@@ -83,3 +83,35 @@ UTF-8 and whitespace checks passed. The full router-password module also
 exposes older Linux-incompatible credential fixtures; it is not counted as
 passing on Linux. Other full-suite failures remain open. Windows desktop,
 Debian 12 and physical router acceptance remain pending.
+
+## Second bounded review, 2026-12-12
+
+Confirmed and fixed the previously unresolved deleted-scroll callback. With
+the original code, queueing login snapshots, deleting the page while retaining
+its Python wrapper, then processing events raises RuntimeError for a deleted
+BounceScrollArea. Both login and dependency pages used a Python timer callback
+whose lifetime outlasted its receiver. They now queue an explicit Qt receiver
+slot; destruction cancels its posted events. The event-loop ordering and visual
+scroll behavior are preserved, with no additional timer or platform branch.
+Scope is local widget lifetime only: no router command or transaction changes.
+
+Official Qt v6.3.2 QObject source was read on 2026-12-12:
+https://raw.githubusercontent.com/qt/qtbase/v6.3.2/src/corelib/kernel/qobject.cpp
+SHA256: 6372155952775088e1441ec327dc4f5d5251755d029fc46ced9e603eb49720db.
+Its destructor contract explicitly removes pending posted events for the object.
+The queued receiver API is also already used by existing project components.
+
+Debian 13.8 / Python 3.13.5 / PySide6 6.8.2.1 / offscreen:
+new lifetime tests (2), credential tests (21), and Linux page lifecycle tests
+(9) passed, including credential/lifetime and lifecycle/lifetime combinations.
+The new tests check both page types, destruction before callback delivery,
+and preservation of the latest snapshot scroll position while alive.
+Independent backup/enum/style checks passed (13); the login reviewer reported
+52 passing checks and four extra handoff cases, but nine local socket cases
+were sandbox-blocked and three skipped, so that group is not a complete pass.
+Existing tests produced five local build screenshots, retained as test evidence.
+
+Source compilation, UTF-8 and whitespace checks passed. Windows run 48898267097
+for a8ed203 passed source checks but was still running its offline suite during
+this review. This new fix has not completed Windows CI. Windows native desktop,
+Debian 12 and router acceptance remain pending; no full-platform pass is claimed.

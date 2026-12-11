@@ -1,6 +1,6 @@
 """OpenWrt 路由器登录页：SSH 连接、设备信息与信息窗口。"""
 
-from PySide6.QtCore import Qt, QTimer, Signal, QSignalBlocker
+from PySide6.QtCore import QMetaObject, Qt, Signal, QSignalBlocker, Slot
 from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QSplitter, QVBoxLayout, QWidget
 
 from modules.main_pages.packet_capture.ui_helpers import create_capture_card
@@ -251,8 +251,9 @@ class RouterLoginPage(QWidget):
                 self.connection.password.clear()
         self.device_status.apply_snapshot(snapshot)
         # 控件启用状态和设备信息会触发布局重算；下一轮事件循环恢复用户原滚动位置。
-        QTimer.singleShot(0, self._restore_snapshot_scroll)
+        QMetaObject.invokeMethod(self, "_restore_snapshot_scroll", Qt.QueuedConnection)
 
+    @Slot()
     def _restore_snapshot_scroll(self):
         """恢复最新快照前的位置；绑定页面槽使销毁时 Qt 自动取消回调。"""
 
