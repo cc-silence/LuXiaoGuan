@@ -4,6 +4,7 @@ from modules.common_widgets.spin_box import CommonSpinBox as QSpinBox
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QLineEdit, QPushButton, QHBoxLayout
 from modules.common_widgets.combo_box import CommonComboBox as QComboBox
+from modules.common_widgets.password_line_edit import PasswordLineEdit
 
 from modules.dialog_theme import detect_light_theme
 from modules.icon_utils import get_theme_icon
@@ -47,7 +48,7 @@ class ConnectionSection:
         self.port.setRange(1, 65535)
         self.user = QLineEdit(self.card)
         self.user.setObjectName("captureLineEdit")
-        self.password = QLineEdit(self.card)
+        self.password = PasswordLineEdit(self.card)
         self.password.setObjectName("captureLineEdit")
         self.password.setEchoMode(QLineEdit.Password)
         self.password_toggle = create_page_icon_button(

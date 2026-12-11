@@ -1,5 +1,7 @@
 # 独立版公共组件
 
+- `password_line_edit.PasswordLineEdit`: native single-line editing with Linux-only measured password-mask selection. Keeps the native character when its visible dot occupies at least half its advance. For sparse CJK masks, uses U+2219 only when available, narrower and comparable in visible size. Font changes refresh Qt's cached mask synchronously; text, echo toggles, theme fonts and scaling are preserved. Windows uses the original style without a local proxy. The proxy belongs to the input and is released with it. Evidence: `tests/test_password_mask_spacing.py`; Qt [password character hint](https://doc.qt.io/qt-6/qstyle.html#StyleHint-enum), [local proxy ownership](https://doc.qt.io/qt-6/qproxystyle.html), and [Qt 6.8.2 font/style change handling](https://github.com/qt/qtbase/blob/v6.8.2/src/widgets/widgets/qlineedit.cpp).
+
 - `action_button.ActionButton`: text actions use bundled vector icons for supported symbol prefixes instead of relying on emoji fonts. Dynamic `setText()` replaces or clears the icon. `SweepButton` and dialog button factories share this behavior; theme refresh uses the existing `iconPath` property and scaling uses `UiScaleManager`.
 
 - `header_corners.round_table_headers(root)`：在页面构造或缩放后调用，为水平表头添加仅左上、右上的 5px 缩放圆角。按表头尺寸事件更新，不改列宽、排序、底角或配色，随父控件释放。
