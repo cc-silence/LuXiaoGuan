@@ -1,5 +1,5 @@
 """Common settings popups reuse the shared form and dialog components."""
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QCheckBox, QFrame, QSizePolicy
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QCheckBox, QComboBox, QFrame, QSizePolicy
 from modules.common_widgets.frameless_dialog import FramelessDialog
 from modules.common_widgets.common_dialogs import apply_common_dialog_theme
 from modules.common_widgets.bounce_scroll_area import BounceScrollArea
@@ -145,7 +145,7 @@ class RouterConfigDialog(FramelessDialog):
                 masks=("", "255.255.255.0", "255.255.0.0", "255.0.0.0", "255.255.255.128", "255.255.255.192", "255.255.255.224", "255.255.255.240")
                 edit=choice(body,[(v,v) for v in masks])
                 edit.setEditable(True)
-                edit.setInsertPolicy(edit.NoInsert)
+                edit.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
                 edit.setEditText(value)
             else:edit=text_input(body,value)
             if isinstance(edit, ConfigValueList):

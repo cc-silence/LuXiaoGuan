@@ -83,6 +83,9 @@ class FramelessDialog(QDialog):
     调用限制：子类只需要把主体控件添加到 content_layout，把按钮添加到 button_layout。
     """
 
+    Accepted = QDialog.DialogCode.Accepted
+    Rejected = QDialog.DialogCode.Rejected
+
     def paintEvent(self, event):
         """Own the visible surface in the translucent native window's backing store.
 
