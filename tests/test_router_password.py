@@ -148,6 +148,7 @@ class RouterPasswordQueueTests(unittest.TestCase):
         ssh=SimpleNamespace(connected=True,_client=object(),host_fingerprint="PIN",_host="router",_port=22,_user="root")
         owner.openwrt_backend=SimpleNamespace(ssh_client=ssh,command_runner=Mock())
         owner.task_controller=Mock()
+        owner.task_controller.busy=False
         owner.task_controller.begin.return_value=threading.Event()
         owner._start_openwrt_worker=Mock()
         owner.set_openwrt_password=Mock()

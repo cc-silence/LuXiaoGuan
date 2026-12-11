@@ -146,6 +146,8 @@ class UploadWorkerQueueTests(unittest.TestCase):
         owner.is_busy = True
         owner._shutting_down = False
         owner.task_controller = Mock()
+        owner.task_controller.busy = True
+        owner.task_controller.snapshot.return_value = ("running", "capture")
         owner._start_openwrt_worker = Mock()
         owner.openwrt_backend = NS(ssh_client=NS(connected=True, host_fingerprint='fp', _client=object()), command_runner=Mock())
         service = RouterManagementService(owner)

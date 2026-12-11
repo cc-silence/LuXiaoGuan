@@ -62,3 +62,24 @@ timeout. No complete Windows acceptance is claimed.
 Native Windows desktop, Debian 12 and router acceptance remain pending.
 Exact default-font reproduction of the user's sparse-dot screenshot remains
 unconfirmed; the measured CJK font case is verified. No real router was changed.
+
+## Additional review completed 2026-12-12
+
+Remote main was confirmed at ce8911a. Independent bounded style and login
+reviews found no further confirmed production defect. Local lifecycle/source
+tests passed (13), password style tests passed (8), and login checks passed
+(40, with two process-destruction warnings; cleanup is not fully certified).
+
+Windows CI run 48794812260 passed source checks and the affected credentials,
+backup, settings dialog, initial logout, LAN handoff and lifecycle modules.
+Password-mask tests passed with the two expected Linux-render skips.
+The full Windows suite still failed in ten modules. Two failures introduced
+by the queue guard were incomplete mocks in router-password and upload tests:
+they lacked the real controller busy/snapshot contract. Fixtures now declare
+an idle controller or an active capture respectively; production guards stay
+intact. The five affected queue tests passed locally with Windows credential
+policy simulated; this is not Windows native acceptance. Python compilation,
+UTF-8 and whitespace checks passed. The full router-password module also
+exposes older Linux-incompatible credential fixtures; it is not counted as
+passing on Linux. Other full-suite failures remain open. Windows desktop,
+Debian 12 and physical router acceptance remain pending.
