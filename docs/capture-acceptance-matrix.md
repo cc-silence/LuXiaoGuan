@@ -208,6 +208,27 @@ Scan and per-target timeout defaults are both 60 seconds; persisted custom value
 
 补充：常规抓包扫描时间默认 120 秒，原有已保存时长保留。Windows 离线回归 15 项通过；真机与 Debian 12 待验证。
 
+## 2026-12-10 Linux 常规抓包零结果反馈
+
+| 编号 | 预期行为 | 验证状态 |
+| --- | --- | --- |
+| CAP-13 | 常规抓包在路由器端生成 classic CAP，经 SFTP 下载并由本地解析；失败时保留可核对的任务阶段和产物信息 | 根因待验证；Debian 现场未发现 CAP，仅有可解析的扫描/抓包 CSV |
+
+当前代码中的 airodump-ng 命令和无线监听运行于路由器，Linux 客户端负责 SSH/SFTP、CAP 分析和结果显示。现场 CSV 均能解析；没有同一失败任务的 CAP，无法区分无握手帧、下载未发生或本地解析/保存问题。未修改路由器命令，未操作真机。下一步需对一次复现任务保留诊断日志和该任务的 CAP 文件或其文件格式/大小元信息，再按控制、下载、分析阶段定因。Debian 13/X11 的离线回归不能代替 Debian 12 和路由器验收。
+
+
+## 2026-12-10 Linux 分隔条与本机密码存储
+
+| 编号 | 预期行为 | 验证状态 |
+| --- | --- | --- |
+| UI-01 | 卡片分隔条在普通、悬停、按住时透明，保留拖动区域、尺寸调整和方向光标 | Debian 13/X11 本机绘制与鼠标交互通过；Windows、Debian 12、Wayland 未验证 |
+| LOCAL-01 | 源码启动的密码工作进程能使用桌面的持久加密密钥环 | Debian 13/XFCE 本机读、写、删除通过；未执行真实路由器登录 |
+
+源码版本 1.2.4，PySide6 6.8.2.1。公共亮暗主题统一分隔条绘制，删除抓包主题的蓝色悬停规则；没有改变远端命令、登录流程或抓包执行，属于电脑本地绘制及依赖修复，豁免 OpenWrt 命令兼容核对。Windows 与 Linux 共用同一套 QSS，不增加系统分支。
+
+`tests.test_splitter_render` 覆盖亮暗、100%/150%、横竖方向及四种分隔条名称的 32 种组合，检查悬停/按住像素与背景一致、拖动改变尺寸、方向光标保留，并验证滚动条悬停仍可见。与真实登录卡片调宽、信息面板调高、下拉弹窗和信息面板显隐检查合计 6 项通过；另在 offscreen 下重跑新增 2 项通过，不代替桌面验收。
+
+补装 Debian 系统包 python3-secretstorage、python3-jeepney 后，通过源码启动脚本执行密码工作进程读取检查，再用公共凭据接口在独立随机测试项上完成写入、读取、删除并确认删除。未读取真实密码，未保留测试项。排查终端使用的 D-Bus 会话与 XFCE 桌面不同，验证子进程临时使用桌面会话；没有修改应用、用户或系统的会话环境设置。真实路由器登录、Windows 和 Debian 12 仍待对应环境验收。
 
 ## 2026-11-21 Stop radio before local result drain
 
@@ -312,3 +333,15 @@ channels. Focused regression evidence is in `test_auto_capture_deploy_guards`,
   not an acceptance claim for all supported hardware or OpenWrt releases.
 - Real-router and Debian 12 validation remain pending. No release package was
   built.
+
+67 targeted tests passed, including blocked-job restore-before-save ordering and process ownership/recovery boundaries. Live router and Debian desktop unverified; no package built. Evidence: [validation](handshake-stop-drain-validation-20261121.json).
+
+## 2026-12-10 常规抓包单目标超时默认与临时化
+
+| 编号 | 预期行为 | 验证状态 |
+| --- | --- | --- |
+| CAP-14 | 主窗口「握手抓取」的单目标超时默认 120 秒；面板修改只在本次运行内生效，不写回配置，下次启动恢复 120 秒 | 离线通过；真机与 Debian 12 待验证 |
+| CAP-15 | 旧版本保存过 60 秒或其他自定义值的配置，升级读取时分别清理用户副本与镜像并写回 120；只修改该字段，保留其他字段与副本时间戳 | 离线通过；真机与 Debian 12 待验证 |
+
+验证：`tests.test_capture_timeout_migration` 覆盖双副本新旧值冲突、保留其他字段/时间戳、主副本或镜像写入失败后的重试、Windows 单文件、坏值、损坏文件和缺失文件；另有 `tests.test_capture_defaults_and_clear` 与 `tests.test_capture_settings_dialog` 覆盖面板默认、临时值执行和不落盘。改动只涉及电脑本地配置与界面，不新增或修改路由器命令、参数或执行超时；Windows 与 Linux 共用同一代码路径。单独运行 `test_round_controls...` 时，现有 combo/主题改动会造成 34 与 35 的控件高度基线差异；不带本次改动的基线同样失败，整文件顺序运行通过。
+

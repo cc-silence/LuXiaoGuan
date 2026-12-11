@@ -163,6 +163,25 @@ class CaptureSettingsDialogTests(unittest.TestCase):
         finally:
             page.settings_manager = manager
 
+    def test_single_target_timeout_uses_live_value_but_is_not_persisted(self):
+        page = self.window.packet_capture_page
+        host = page.openwrt_tab
+        host.show_page("capture")
+        tools = host.capture_page.tools
+        manager = page.settings_manager
+        page.settings_manager = CaptureSettingsManager(Path(standalone.StandaloneTests.temp.name) / "timeout.json")
+        try:
+            tools.capture_seconds.setValue(300)
+            page._save_openwrt_settings()
+            # 写盘时单目标超时固定回默认 120，用户的本次修改不进入配置。
+            self.assertEqual(page.settings_manager.load()["openwrt"]["idle_timeout_seconds"], 120)
+            self.assertNotIn("idle_timeout_seconds", host.collect_settings(persist=True))
+            # 本次运行仍使用面板里的 300。
+            self.assertEqual(tools.collect_settings()["idle_timeout_seconds"], 300)
+            self.assertEqual(host.connection_settings()["idle_timeout_seconds"], 300)
+        finally:
+            page.settings_manager = manager
+
     def test_real_disabled_dependency_button_routes_to_login_scroll(self):
         from tests.test_wheel_routing import wheel
         host = self.window.packet_capture_page.openwrt_tab

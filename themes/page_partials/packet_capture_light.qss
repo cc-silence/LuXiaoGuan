@@ -72,7 +72,6 @@ QWidget#resizableListGripDot[gripHovered="true"] { background: #52627a; }
 
 /* The shared page header is the single color source for selected presets. */
 
-QSplitter#captureContentSplitter::handle:hover { background: #1687e0; }
 QWidget#openwrtCaptureUpperPanel { background: transparent; border: none; }
 QWidget#captureToolPanel QLineEdit#captureLineEdit, QWidget#captureToolPanel QComboBox#captureComboBox { padding-left: 4px; padding-right: 4px; }
 QWidget#captureToolPanel QPushButton#downloadActionButton {

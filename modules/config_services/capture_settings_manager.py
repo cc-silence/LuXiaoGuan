@@ -412,7 +412,7 @@ class CaptureSettingsManager:
         ]
         openwrt["refresh_seconds"] = self._clamp_int(openwrt.get("refresh_seconds"), 1, 60, 10)
         # 单目标超时只在主窗口面板里做本次运行的临时设置，不再写回配置；
-        # 旧版本保存过 60 秒或其他自定义值统一回到默认 120 秒。
+        # ?????? 60 ?????????????? 120 ??
         openwrt["idle_timeout_seconds"] = 120
         openwrt["pmkid_idle_timeout_seconds"] = self._clamp_int(openwrt.get("pmkid_idle_timeout_seconds"), 0, 3600, 180)
         openwrt["pmkid_duration_seconds"] = self._clamp_int(openwrt.get("pmkid_duration_seconds"), 0, 3600, 0)
