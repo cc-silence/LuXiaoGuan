@@ -63,11 +63,6 @@ class RouterLoginPage(QWidget):
         self._last_connection_state = None
         from .login_credentials import LoginCredentials
         self._credential_ui = LoginCredentials(self)
-        current_password = self.service.openwrt_password()
-        if current_password:
-            self.connection.password.setText(current_password)
-        else:
-            self._load_saved_password()
         self.connection.private_key_button.clicked.connect(
             lambda: self.resource_picker.choose_private_key(self.connection.private_key)
         )
@@ -107,6 +102,12 @@ class RouterLoginPage(QWidget):
         self.dependency_prompt = None
         from .recovery_access_prompt import RecoveryAccessPrompt
         self._recovery_access_prompt = RecoveryAccessPrompt(self)
+        # Storage submission can fail synchronously; build its feedback UI first.
+        current_password = self.service.openwrt_password()
+        if current_password:
+            self.connection.password.setText(current_password)
+        else:
+            self._load_saved_password()
         service.router_management.passwordInvalidated.connect(self._password_invalidated)
         service.openwrtSnapshotChanged.connect(self._apply_snapshot)
         self._apply_snapshot(service.openwrt_snapshot)

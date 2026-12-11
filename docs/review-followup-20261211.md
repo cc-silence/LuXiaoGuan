@@ -140,3 +140,23 @@ GitHub run 48900429498 for b01199f passed source checks; its Windows offline job
 was still running. The preceding a8ed203 run was cancelled after the newer push,
 not a completed pass. This follow-up has not completed Windows CI. Windows
 desktop and Debian 12 native acceptance remain pending.
+
+### Login initialization follow-up
+
+The credential reviewer confirmed a separate constructor failure: when the
+bounded credential queue rejects a read immediately, LoginCredentials reports
+the error before RouterLoginPage has assigned info_panel. The Windows synchronous
+read-failure handler has the same dependency. A direct synthetic queue rejection
+reproduced AttributeError before the fix. Initial credential loading now starts
+after the page and its feedback controls are fully constructed, preserving the
+existing memory-password-first policy. Storage failure remains visible and does
+not prevent opening the page. Router authentication and storage policy are unchanged.
+
+Three new tests check immediate Linux submission rejection, immediate Windows
+read failure, and existing in-memory passwords under both policies. Together
+with credentials and snapshot lifetime checks, 26 tests passed on the same
+Linux environment. Across all three primary invocations this round, 51 unique
+tests passed (16 + 17 + 26 counted, with repeated lifetime cases excluded).
+The independent snapshot reviewer also passed four additional layout/disposal
+scenarios and read the official PySide6 v6.3.2 binding definitions. No native
+Windows or Debian 12 acceptance is inferred from these checks.

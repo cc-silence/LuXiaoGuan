@@ -15,6 +15,12 @@ also cancel on destruction. Six new checks plus existing memory/render/page
 checks passed (27 unique tests); Windows policy class exercised on Linux only.
 Windows desktop and Debian 12 acceptance remain pending; see the same review.
 
+Login construction follow-up: immediate credential submission/read failure now
+reports through the completed feedback interface instead of aborting construction.
+Three new tests cover Linux rejection, Windows read failure and both memory-only
+policies; 26 combined credential/lifetime checks passed locally. Native acceptance
+remains pending; local-only change with no router protocol modifications.
+
 ## 2026-12-10 Local desktop icons and output folders
 
 Local-only scope: shared bundled button icons and file-manager launch environment;
