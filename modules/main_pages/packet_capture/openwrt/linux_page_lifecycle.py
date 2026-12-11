@@ -22,8 +22,9 @@ class LinuxOpenWrtPage(OpenWrtPage):
             page = super()._ensure_subpage(name)
         finally:
             self._pending_capture_view = None
-        if created and name == 'capture' and self._capture_view is not None:
+        if created and name == 'capture':
             page.idleRequested.connect(self._release_idle_capture, Qt.QueuedConnection)
+        if created and name == 'capture' and self._capture_view is not None:
             state = self._capture_view
             page.tools.capture_seconds.setValue(state['timeout'])
             table = page.access_points

@@ -1,26 +1,32 @@
 """Idle Linux views are rebuilt from services without stopping their tasks."""
 import unittest
+import sys
 from unittest.mock import patch
 
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from shiboken6 import isValid
-from tests.test_standalone import APP, StandaloneTests
+from tests import test_standalone as standalone
 from modules.main_pages.packet_capture.openwrt.openwrt_page import OpenWrtPage, create_openwrt_page
 from modules.main_pages.packet_capture.openwrt.linux_page_lifecycle import LinuxOpenWrtPage
 from modules.main_pages.packet_capture.openwrt.router_login_page import RouterLoginPage
 from modules.capture_services.openwrt.models import AccessPointInfo
 
+APP = standalone.APP
 
 class LinuxPageLifecycleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        StandaloneTests.setUpClass()
-        cls.window = StandaloneTests.window
+        factory = patch('modules.main_pages.packet_capture_page.create_openwrt_page',
+                        side_effect=LinuxOpenWrtPage)
+        factory.start()
+        cls.addClassCleanup(factory.stop)
+        standalone.StandaloneTests.setUpClass()
+        cls.window = standalone.StandaloneTests.window
         cls.container = cls.window.packet_capture_page.openwrt_tab
 
     @classmethod
     def tearDownClass(cls):
-        StandaloneTests.tearDownClass()
+        standalone.StandaloneTests.tearDownClass()
 
     def tearDown(self):
         self.container.show_page('login')
@@ -155,3 +161,52 @@ class LinuxPageLifecycleTests(unittest.TestCase):
         finally:
             owner.dispose()
             owner.deleteLater()
+
+    def test_first_page_export_completion_releases_hidden_idle_view(self):
+        with patch.object(RouterLoginPage, '_load_saved_password'):
+            owner = LinuxOpenWrtPage(self.container.service, dict(self.container.settings))
+        try:
+            with patch.object(type(owner.service), 'is_busy', new=property(lambda _service: False)):
+                page = owner.show_page('capture')
+                page.signal_export._job = object()
+                owner.show_page('login')
+                self.assertIs(owner._created_pages['capture'], page)
+                page.signal_export._finished(False, '', 0)
+                APP.processEvents()
+                self.assertNotIn('capture', owner._created_pages)
+                QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+                self.assertFalse(isValid(page))
+        finally:
+            # Do not leave a fake export job for disposal after a failed check.
+            if 'capture' in owner._created_pages:
+                owner._created_pages['capture'].signal_export._job = None
+            owner.dispose()
+            owner.deleteLater()
+
+    def test_settings_close_reopen_drops_scroll_callbacks_with_deleted_dialog(self):
+        from PySide6.QtTest import QTest
+        owner = self.container
+        errors = []
+        with patch.object(sys, 'excepthook', side_effect=lambda *args: errors.append(args)):
+            for _ in range(3):
+                owner.show_capture_settings()
+                dialog = owner._settings_dialog
+                scroll = dialog.page.scroll_area
+                APP.processEvents()
+                scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
+                # Keep a real scroll animation and service layout callbacks in
+                # flight when the Linux finished handler deletes the dialog.
+                scroll._original_y = scroll.widget().y()
+                scroll._overscroll_val = 12.0
+                scroll._bounce_back()
+                owner.service.openwrtSnapshotChanged.emit(owner.service.openwrt_snapshot)
+                dialog.reject()
+                self.assertIsNone(owner._settings_dialog)
+                QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+                self.assertFalse(isValid(scroll))
+                owner.show_capture_settings()
+                APP.processEvents()
+                owner._settings_dialog.reject()
+                QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+                QTest.qWait(180)
+        self.assertEqual([(kind.__name__, str(exc)) for kind, exc, _tb in errors], [])

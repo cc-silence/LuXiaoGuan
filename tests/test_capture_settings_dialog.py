@@ -4,6 +4,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from tests import test_standalone as standalone
 from modules.config_services.capture_settings_manager import CaptureSettingsManager
+from modules.main_pages.packet_capture.openwrt.linux_page_lifecycle import LinuxOpenWrtPage
 
 APP = standalone.APP
 
@@ -51,7 +52,12 @@ class CaptureSettingsDialogTests(unittest.TestCase):
             self.assertEqual(page.settings_manager.load()["openwrt"]["refresh_seconds"], 19)
             button.click()
             APP.processEvents()
-            self.assertIs(host._settings_dialog, dialog)
+            if isinstance(host, LinuxOpenWrtPage):
+                self.assertIsNot(host._settings_dialog, dialog)
+            else:
+                self.assertIs(host._settings_dialog, dialog)
+            dialog = host._settings_dialog
+            settings = host.settings_page
             self.assertEqual(host.settings_page.refresh_seconds.value(), 19)
             for theme in ("dark.qss", "light.qss"):
                 for scale in (100, 150):
@@ -80,7 +86,13 @@ class CaptureSettingsDialogTests(unittest.TestCase):
             dialog.reject()
             button.click()
             APP.processEvents()
-            self.assertIs(host.settings_page, settings)
+            if isinstance(host, LinuxOpenWrtPage):
+                self.assertIsNot(host.settings_page, settings)
+            else:
+                self.assertIs(host.settings_page, settings)
+            dialog = host._settings_dialog
+            self.assertEqual(host.settings_page.no_client_observation.value(), 45)
+            self.assertEqual(host.settings_page.deauth_batches.value(), 7)
             self.assertEqual(host.tabs.count(), 2)
             dialog.close()
         finally:
@@ -175,7 +187,7 @@ class CaptureSettingsDialogTests(unittest.TestCase):
             page._save_openwrt_settings()
             # 写盘时单目标超时固定回默认 120，用户的本次修改不进入配置。
             self.assertEqual(page.settings_manager.load()["openwrt"]["idle_timeout_seconds"], 120)
-            self.assertNotIn("idle_timeout_seconds", host.collect_settings(persist=True))
+            self.assertNotIn("idle_timeout_seconds", host.collect_settings(include_transient=False))
             # 本次运行仍使用面板里的 300。
             self.assertEqual(tools.collect_settings()["idle_timeout_seconds"], 300)
             self.assertEqual(host.connection_settings()["idle_timeout_seconds"], 300)

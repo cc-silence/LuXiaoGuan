@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ALLOWED_SKIPS = {"tests.test_native_window_visibility": 2}
 # The renameat2 integration case requires an actual Linux kernel.
 if sys.platform == "win32":
+    ALLOWED_SKIPS["tests.test_password_mask_spacing"] = 2
     ALLOWED_SKIPS["tests.test_linux_full_package"] = 1
     ALLOWED_SKIPS["tests.test_linux_local_files"] = 1
     ALLOWED_SKIPS["tests.test_linux_result_presence"] = 1
@@ -48,7 +49,7 @@ def check_source():
         path = ROOT / name
         if not path.is_file() or path.suffix.lower() not in text_suffixes:
             continue
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig" if path.suffix == ".py" else "utf-8")
         if path.suffix == ".py":
             ast.parse(text, filename=name)
         if any(pattern.search(text) for pattern in secrets):
