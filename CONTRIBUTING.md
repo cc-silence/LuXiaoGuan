@@ -1,6 +1,6 @@
 # 一起开发路小管
 
-仓库负责人为 **@cc-silence**。日常流程是：建立任务单 → 在独立分支修改 → 提交合并申请（PR）→ 自动检查 → 负责人审核 → 合入 main → 统一打包发布。
+仓库负责人为 **@cc-silence**。负责人已于 2026-12-11 授权直接提交并推送 main，不再强制先推独立分支或创建合并申请（PR）。日常流程是：明确任务 → 修改与定向验证 → 按功能提交 → 推送 main → 核对自动检查 → 统一打包发布。分支与 PR 仍可按协作需要选用。
 
 本次协作合并评审：[wydev 分支处理理由与复核方法](docs/wydev-integration-review-20261104.md)。
 
@@ -8,24 +8,24 @@
 
 先在 Issues 建立或认领任务，说明问题、预期行为和验收条件，避免多人同时修改同一部分。修改前阅读 [AGENTS.md](AGENTS.md)，模块自己的规则也需要遵守。
 
-固定协作者接受邀请后，可在仓库内建立分支。其他贡献者可以 Fork，即先复制一份仓库到自己的账号，再提出合并申请。
+有写入权限且获负责人授权时，可直接推送 main。需要隔离开发时可建立分支；没有写入权限的贡献者可 Fork，即先复制一份仓库到自己的账号，再提出合并申请。
 
 ```powershell
 git clone https://github.com/cc-silence/LuXiaoGuan.git
 cd LuXiaoGuan
-git switch -c fix/wifi-scan
+git switch main
 python -m pip install -r requirements-ci.txt
 ```
 
-用 feature/、fix/、docs/ 或 chore/ 开头命名分支；一个分支解决一个明确问题。开发完成后提交并推送该分支：
+开发完成后按明确功能提交并推送；不要把凭据、用户数据和构建产物加入提交。使用分支时可用 feature/、fix/、docs/ 或 chore/ 前缀：
 
 ```powershell
 git add <本次修改的文件>
 git commit -m "Fix wireless scan"
-git -c http.sslbackend=openssl push -u origin fix/wifi-scan
+git -c http.sslbackend=openssl push -u origin main
 ```
 
-在 GitHub 创建指向 main 的 PR，写清修改原因、验证结果和关联任务单。所有贡献都通过 PR 合入，保留可追溯记录。
+提交说明记录修改原因、验证结果和已知限制。选择 PR 时，创建指向 main 的合并申请并填写相同信息；不要求所有贡献必须通过 PR。Linux Git 若仅支持 GnuTLS，可使用默认 TLS 后端推送，仍必须验证证书，不关闭 SSL 校验。
 
 ## 检查和审核
 
@@ -41,7 +41,7 @@ GitHub 自动执行源码检查、Python 语法检查和 Windows 离线回归，
 
 涉及路由器的新增或修改功能，必须核对官方 OpenWrt 19.07、21.02、22.03、23.05、24.10、25.12 的能力和返回格式。配置写入要验证取消、断线、冲突和失败回滚。视觉变化按 AGENTS.md 先沟通，交付时说明明暗主题与缩放的实际检查结果。
 
-其他人的 PR 需要 @cc-silence 审核；新增提交会使旧批准失效。负责人自己的 PR 在自动检查通过后可由负责人合并，免去自己批准自己的要求。自动检查和主线历史保护始终生效。
+选择 PR 时，其他人的 PR 需要 @cc-silence 审核；新增提交会使旧批准失效。负责人自己的 PR 免去自审。直接推送和 PR 都须执行适用检查，失败或未验证必须如实记录；自动检查和主线历史保护不会因取消强制 PR 而免除。
 
 本地没有额外提交且工作区干净时，用 git pull --ff-only 或 git merge --ff-only 更新；快进只是移动分支指针，不创建合并提交。存在未提交修改时先检查并保护，不覆盖、不丢弃。
 
