@@ -6,7 +6,7 @@ import secrets
 from threading import Event
 from .command_runner import require_command_completion
 from .router_policy_commands import policy_command, CONFIGS, FILES
-from .router_policy_plan import build_plan, boot_state, boot_state_reason
+from .router_policy_plan import build_plan, boot_state, boot_state_reason, country_supported
 from .uci_booleans import netifd_bool
 from .management_requirements import require_management
 from .signal_manager import RouterSignalManager
@@ -156,13 +156,29 @@ class RouterPolicyManager:
 
     def _create_ap(self,plan,snapshot,cancel,report):
         ap=plan["new_ap"]
+        if ap.get("country"):
+            self._current()
+            runner=self._apply_channel.runner if self._apply_channel is not None else self.manager.runner
+            environment=WirelessSetupManager(runner).inspect(cancel,readonly=True)
+            self._current()
+            if cancel.is_set():raise InterruptedError("已取消，尚未创建新热点。")
+            radios=[r for r in environment.data.get("radios",[]) if r.get("name")==ap["radio"]]
+            if (ap["country"]!="CN" or not environment.ready or len(radios)!=1
+                    or not country_supported(radios[0],"CN")):
+                raise RuntimeError("无法重新确认所选网卡支持 CN 国家设置，未创建新热点；请重新预览。")
         parent_disabled=netifd_bool(snapshot["configs"]["wireless"][ap["radio"]].get("disabled"),default=False)
         report(dict(stage="\u6b63\u5728\u521b\u5efa\u65b0\u7684 2.4G \u70ed\u70b9\uff0c\u539f\u70ed\u70b9\u6682\u65f6\u4fdd\u7559",completed=0,total=0))
-        ops=[dict(action="add",config="wireless",section=ap["section"],kind="wifi-iface",
-                  values=dict(device=ap["radio"],mode="ap",network="lan",ssid=ap["ssid"],macaddr=ap["mac"],
-                              encryption="psk2",key=ap["password"],disabled="0"))]
+        radio_values={}
+        if ap.get("country"):
+            radio_values["country"]=ap["country"]
         if parent_disabled:
-            ops.insert(0,dict(action="set",config="wireless",section=ap["radio"],values=dict(disabled="0")))
+            radio_values["disabled"]="0"
+        ops=[]
+        if radio_values:
+            ops.append(dict(action="set",config="wireless",section=ap["radio"],values=radio_values))
+        ops.append(dict(action="add",config="wireless",section=ap["section"],kind="wifi-iface",
+                        values=dict(device=ap["radio"],mode="ap",network="lan",ssid=ap["ssid"],macaddr=ap["mac"],
+                                    encryption="psk2",key=ap["password"],disabled="0")))
         from .policy_apply_transaction import apply_operations
         result,current=apply_operations(self,snapshot,ops,cancel,report)
         if current["files"]!=snapshot["files"]:
@@ -172,6 +188,8 @@ class RouterPolicyManager:
         new=dict(current["configs"].get("wireless",{}));new.pop(ap["section"],None)
         if parent_disabled:
             old[ap["radio"]]=dict(old[ap["radio"]],disabled="0")
+        if ap.get("country"):
+            old[ap["radio"]]=dict(old[ap["radio"]],country=ap["country"])
         if old!=new:raise RuntimeError("\u65e0\u7ebf\u914d\u7f6e\u88ab\u5176\u4ed6\u5de5\u5177\u4fee\u6539\uff0c\u539f\u70ed\u70b9\u672a\u5220\u9664\u3002")
         return current
 

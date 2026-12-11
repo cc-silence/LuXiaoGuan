@@ -70,7 +70,7 @@ class CommonBundleDownloadService(QObject):
             return self._reject("\u4e0b\u8f7d\u786e\u8ba4\u5df2\u5931\u6548\uff0c\u8bf7\u91cd\u65b0\u68c0\u67e5\u79bb\u7ebf\u5305\u66f4\u65b0\u3002")
         from .openwrt.common_bundle_download import download_bundle
         raw = self.offer["manifest"]
-        self.download_size = self.offer["payload"]["size"]
+        self.download_size = self.offer.get("download_size", self.offer["payload"]["size"])
         self.offer = None
         return self._run("downloading", partial(download_bundle, kind=self.spec.kind, manifest=raw), self._succeeded)
 
@@ -105,7 +105,11 @@ class CommonBundleDownloadService(QObject):
         self.offer = result
         self.message = ""
         self.changed.emit()
-        self.offerReady.emit(result["payload"])
+        display = result["payload"]
+        if result.get("incremental"):
+            display = dict(display, download_size=result["download_size"],
+                           full_size=display["size"], incremental=True)
+        self.offerReady.emit(display)
 
     def decline(self):
         """\u53d6\u6d88\u786e\u8ba4\u65f6\u4e22\u5f03\u5f53\u6b21\u6e05\u5355\uff0c\u4e0d\u4fdd\u5b58\u4e0b\u8f7d\u6388\u6743\u3002"""

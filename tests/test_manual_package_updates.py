@@ -100,8 +100,9 @@ class ManualPageTests(unittest.TestCase):
    release=replace(fixtures.verify_manifest(fixtures.signed(dict(fixtures.PAYLOAD,history=history)),fixtures.PUBLIC),catalog=None)
    presenter._inline_check=True;presenter._completed(release,True)
    page.view_mode.setCurrentIndex(1)
-   text=page.notes.toPlainText()
-   self.assertIn('2.0.8_alpha',text);self.assertIn('2.0.9_alpha',text);self.assertIn('newer',text)
+   titles=[s.title for s in page.release_sections]
+   bodies="\n".join(lbl.text() for s in page.release_sections for lbl in s.findChildren(type(page.version_label)))
+   self.assertIn('2.0.8_alpha',titles);self.assertIn('2.0.9_alpha',titles);self.assertIn('newer',bodies)
   finally:
    presenter.stop();page.close();page.deleteLater();runtime.deleteLater();fixtures.APP.processEvents()
 

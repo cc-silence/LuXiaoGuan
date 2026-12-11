@@ -30,6 +30,7 @@ from modules.main_pages.page_action_buttons import create_page_text_button
 from .auto_capture_button_styles import apply_stop_button_style
 from modules.ui_scale_manager import UiScaleManager
 from modules.common_widgets.privacy_log_view import PrivacyLogView
+from modules.common_widgets.action_button import ActionButton
 from modules.capture_services.capture_log_privacy import project_capture_log
 
 
@@ -89,7 +90,7 @@ class AutoCaptureRadioCard(QFrame):
         header_row.addStretch(1)
 
         # 跳频信道放到标题栏右面的文字左边，分割符割离，并与文字垂直居中对齐
-        self.toggle_channel_btn = QPushButton("⚙ 跳频信道", self)
+        self.toggle_channel_btn = ActionButton("⚙ 跳频信道", self)
         self.toggle_channel_btn.setObjectName("captureSecondaryButton")
         self.toggle_channel_btn.setFixedHeight(scale.px(24))
         self.toggle_channel_btn.setStyleSheet("font-size: 12px; padding: 2px 8px; margin: 0px;")
@@ -214,7 +215,7 @@ class AutoCaptureRadioCard(QFrame):
         self.details_btn.clicked.connect(self.capture_details.show)
         actions_row.addWidget(self.details_btn)
 
-        self.toggle_console_btn = QPushButton("🖥 监看终端", self)
+        self.toggle_console_btn = ActionButton("🖥 监看终端", self)
         self.toggle_console_btn.setObjectName("captureSecondaryButton")
         self.toggle_console_btn.setToolTip("展开或收起此前台射频抓包的实时流式终端窗口")
         self.toggle_console_btn.clicked.connect(self._toggle_console)

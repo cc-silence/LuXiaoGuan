@@ -437,6 +437,7 @@ exit 1
             startup = ApStartupWait(SIGNAL_READY_SECONDS, hard_deadline=hard_deadline, rollback=True)
             deadline = startup.deadline
             status = {}
+            saw_cac = False
             phase("\u6b63\u5728\u6838\u5bf9\u65e0\u7ebf\u8fd0\u884c\u72b6\u6001", deadline=deadline, rollback=True, cancellable=True)
             while time.monotonic() < deadline:
                 if cancel.is_set():
@@ -462,12 +463,14 @@ exit 1
                 if status.get("ready") is True and matches:
                     return
                 if request.mode == "ap":
+                    if status.get("cac_active") is True:
+                        saw_cac = True
                     startup.observe(status, (section, request.radio))
                     deadline = startup.deadline
                 if cancel.wait(min(1, max(0, deadline-time.monotonic()))):
                     raise InterruptedError("无线操作已取消。")
-            if request.mode == "ap" and status.get("cac_active") is True:
-                raise SignalError("unconfirmed", "\u96f7\u8fbe\u68c0\u6d4b\u4ecd\u672a\u5b8c\u6210\uff0c\u5df2\u8fbe\u5230\u672c\u6b21\u914d\u7f6e\u5b89\u5168\u786e\u8ba4\u65f6\u9650\uff0c\u5c06\u5c1d\u8bd5\u6062\u590d\u539f\u914d\u7f6e\u3002")
+            if request.mode == "ap" and (status.get("cac_active") is True or saw_cac):
+                raise SignalError("unconfirmed", "\u96f7\u8fbe\u68c0\u6d4b\u4ecd\u672a\u5b8c\u6210\uff0c\u5df2\u8fbe\u5230\u672c\u6b21\u914d\u7f6e\u5b89\u5168\u786e\u8ba4\u65f6\u9650\uff0c\u5c06\u5c1d\u8bd5\u6062\u590d\u539f\u914d\u7f6e\u3002\u5efa\u8bae\u5728 5G \u4fe1\u9053\u4e2d\u624b\u52a8\u9009\u62e9\u975e\u96f7\u8fbe\u4fe1\u9053\uff08\u5982 36\u201348 \u6216 149\u2013165\uff09\u3002")
             if request.mode == "ap" and status.get("native_error") == 4:
                 raise SignalError("ap_control_unavailable", "\u7236\u7f51\u5361\u5df2\u5c1d\u8bd5\u5f00\u542f\uff0c\u4f46\u70ed\u70b9\u72b6\u6001\u63a5\u53e3\u4e0d\u53ef\u7528\uff0c\u5185\u6838\u4e5f\u672a\u786e\u8ba4 Wi-Fi \u5df2\u542f\u52a8\u3002\u64cd\u4f5c\u5c06\u5c1d\u8bd5\u6062\u590d\u539f\u914d\u7f6e\uff0c\u8bf7\u5bfc\u51fa\u4fe1\u53f7\u7ba1\u7406\u65e5\u5fd7\u3002")
             raise SignalError("authentication", "未在时限内确认信号启动，请检查信道、加密及驱动兼容性。" if request.mode == "ap" else "未在时限内完成无线连接；请检查密码、信号强度及加密兼容性，不能据此断定密码错误。")

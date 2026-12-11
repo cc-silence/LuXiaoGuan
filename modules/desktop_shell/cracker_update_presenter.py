@@ -10,9 +10,11 @@ from modules.cracker_update_services import (
     cleanup_stale_partial_download,
     download_release_asset,
     fetch_github_releases,
+    filter_releases_by_platform,
     get_cracker_app,
     load_notified_tags,
     mark_tags_notified,
+    release_platform,
 )
 
 
@@ -197,11 +199,31 @@ class CrackerUpdatePresenter(QObject):
         notified = load_notified_tags()
         pending = []
         for spec in CRACKER_APPS:
-            latest = self.items[spec.key].get("latest")
-            if latest is None or not latest.tag:
+            releases = self.items[spec.key].get("releases") or []
+            if not releases:
+                latest = self.items[spec.key].get("latest")
+                if latest is not None and latest.tag and notified.get(spec.key) != latest.tag:
+                    pending.append((spec, latest, spec.key))
                 continue
-            if notified.get(spec.key) != latest.tag:
-                pending.append((spec, latest))
+            platforms = {release_platform(r) for r in releases}
+            if len(platforms) <= 1:
+                rel = releases[0]
+                if rel.tag and notified.get(spec.key) != rel.tag:
+                    pending.append((spec, rel, spec.key))
+                continue
+            for platform in ("windows", "linux"):
+                plat_releases = filter_releases_by_platform(releases, platform)
+                if not plat_releases:
+                    continue
+                rel = plat_releases[0]
+                if not rel.tag:
+                    continue
+                notify_key = f"{spec.key}:{platform}"
+                already = notified.get(notify_key) == rel.tag or (
+                    platform == "windows" and notified.get(spec.key) == rel.tag
+                )
+                if not already:
+                    pending.append((spec, rel, notify_key))
         return pending
 
     def _present_if_visible(self):
@@ -217,7 +239,7 @@ class CrackerUpdatePresenter(QObject):
         if not pending:
             return
 
-        mark_tags_notified({spec.key: rel.tag for spec, rel in pending})
+        mark_tags_notified({notify_key: rel.tag for _, rel, notify_key in pending})
 
         from PySide6.QtWidgets import QLabel, QTextEdit
         from modules.common_widgets.common_dialogs import apply_common_dialog_theme
@@ -228,14 +250,14 @@ class CrackerUpdatePresenter(QObject):
         apply_common_dialog_theme(dialog, owner)
         dialog.set_scaled_size((520, 340), (660, 460))
 
-        summary = "  |  ".join(f"{spec.display_name}: {rel.tag}" for spec, rel in pending)
+        summary = "  |  ".join(f"{spec.display_name}: {rel.tag}" for spec, rel, _ in pending)
         label = QLabel(summary, dialog)
         label.setTextFormat(Qt.PlainText)
         label.setWordWrap(True)
         dialog.content_layout.addWidget(label)
 
         notes_blocks = []
-        for spec, rel in pending:
+        for spec, rel, _ in pending:
             date_part = rel.published_at[:10] if rel.published_at else "\u672a\u77e5\u65e5\u671f"
             body = rel.body or "\u6b64\u7248\u672c\u672a\u63d0\u4f9b\u66f4\u65b0\u8bf4\u660e\u3002"
             notes_blocks.append(f"【{spec.display_name} {rel.tag} ({date_part})】\n{body}")
@@ -246,7 +268,7 @@ class CrackerUpdatePresenter(QObject):
         dialog.content_layout.addWidget(notes, 1)
 
         view_btn = create_settings_button("\u524d\u5f80\u67e5\u770b", dialog, "primary")
-        view_btn.clicked.connect(lambda: self._open_cracker_page(dialog))
+        view_btn.clicked.connect(lambda: self._open_cracker_page(dialog, pending))
         later_btn = create_settings_button("\u7a0d\u540e\u518d\u8bf4", dialog, "secondary")
         later_btn.clicked.connect(dialog.reject)
         dialog.button_layout.addWidget(view_btn)
@@ -260,20 +282,25 @@ class CrackerUpdatePresenter(QObject):
     def _dialog_closed(self, _result):
         self.dialog = None
 
-    def _open_cracker_page(self, dialog):
+    def _open_cracker_page(self, dialog, pending=()):
+        for spec, rel, _ in pending:
+            item = self.items.get(spec.key)
+            if item is not None:
+                item["preferred_platform"] = release_platform(rel)
         dialog.accept()
+        self.stateChanged.emit()
         window = self.runtime.main_window
         if window is not None and hasattr(window, "openSettingsWindow"):
             window.openSettingsWindow(cracker_update=True)
 
-    def start_download(self, app_key: str, asset_or_url, destination: str) -> bool:
+    def start_download(self, app_key: str, asset_or_url, destination: str, tag: str = "") -> bool:
         if self.runtime._exiting or app_key in self._download_workers or app_key not in self.items:
             return False
         url = asset_or_url.url if hasattr(asset_or_url, "url") else str(asset_or_url)
         expected_size = int(getattr(asset_or_url, "size", 0) or 0)
         item = self.items[app_key]
         latest = item.get("latest")
-        tag = latest.tag if latest is not None else ""
+        tag = tag or (latest.tag if latest is not None else "")
         resuming = (
             item.get("state") == "paused"
             and isinstance(item.get("download_task"), dict)

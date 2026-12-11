@@ -21,7 +21,46 @@ def gateway():
     return https_url(GATEWAY)
 
 
-def prepare(kind, archive, coverage, *, min_app_version=None):
+def _previous_verified_archive(kind, current, explicit=None):
+    """Find the newest locally verified full archive to use as a delta base."""
+    current = Path(current).resolve()
+    if explicit is not None:
+        path, previous = explicit
+        path = Path(path).resolve()
+        if (path == current or not path.is_file() or path.name != previous.get("filename")
+                or previous.get("delta") or sha256_file(path) != previous.get("sha256")):
+            raise ValueError("Previous offline archive does not match its signed manifest")
+        return path.stat().st_mtime, path, previous
+    base = ROOT / "build/publishing" / kind
+    if not base.is_dir():
+        return None
+    candidates = []
+    for path in base.rglob("*.zip"):
+        if path.resolve() == current or path.name.endswith("-delta.zip"):
+            continue
+        try:
+            report_path = path.with_suffix(".report.json")
+            if not report_path.is_file():
+                continue
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            digest = sha256_file(path)
+            if (not report.get("complete") or report.get("zip_sha256") != digest
+                    or report.get("zip_bytes") != path.stat().st_size):
+                continue
+            manifest = path.parent / "manifest.json"
+            if not manifest.is_file():
+                continue
+            previous = verify_bundle_manifest(manifest.read_bytes(), kind=kind)
+            if (previous["sha256"] != digest or previous["filename"] != path.name
+                    or previous.get("delta")):
+                continue
+            candidates.append((path.stat().st_mtime, path, previous))
+        except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+            continue
+    return max(candidates, default=None, key=lambda row: row[0])
+
+
+def prepare(kind, archive, coverage, *, min_app_version=None, previous_archive=None):
     spec = bundle_spec(kind)
     archive = Path(archive).resolve()
     if not archive.name.startswith(spec.filename_prefix):
@@ -79,6 +118,21 @@ def prepare(kind, archive, coverage, *, min_app_version=None):
             url=gateway()+"/offline/"+spec.namespace+"/files/"+digest+"/"+archive.name)
         if minimum is not None:
             payload["min_app_version"] = minimum
+        if previous_archive is not None and previous_archive[1].get("sha256") == digest:
+            previous = None
+        else:
+            previous = _previous_verified_archive(kind, archive, previous_archive)
+        if previous is not None:
+            from modules.capture_services.openwrt.bundle_delta import build_delta_archive
+            _mtime, previous_archive, previous_payload = previous
+            delta_filename = archive.stem + "-delta.zip"
+            delta_path = folder / delta_filename
+            delta = build_delta_archive(previous_archive, archive, delta_path, kind=kind)
+            delta["filename"] = delta_filename
+            delta["base_sha256"] = previous_payload["sha256"]
+            from modules.app_update_services.sources import offline_asset
+            delta["url"] = offline_asset(kind, digest, delta_filename)
+            payload["delta"] = delta
         signed = sign(payload)
         verify_bundle_manifest(signed, kind=kind)
         write_metadata(manifest, signed)

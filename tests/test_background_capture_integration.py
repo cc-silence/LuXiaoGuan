@@ -9,7 +9,7 @@ import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from types import SimpleNamespace as NS
+from types import MethodType, SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
 from modules.capture_services.openwrt.command_runner import OpenWrtCommandRunner, RemoteCommandResult
@@ -125,8 +125,9 @@ class BackgroundLogAdmissionTests(unittest.TestCase):
                 raise TimeoutError("fixture did not release")
             return "latest frame"
         owner = NS(ssh=NS(_client=object(), connected=True), _disposed=False,
-                   _boot_probe_lock=threading.Lock(), _is_polling_boot_log=False,
-                   boot_manager=NS(read_recent_session_log=read), bootLogUpdated=Mock())
+                    _boot_probe_lock=threading.Lock(), _is_polling_boot_log=False,
+                    boot_manager=NS(read_recent_session_log=read), bootLogUpdated=Mock())
+        owner._start_background_thread = MethodType(AutoCaptureService._start_background_thread, owner)
         workers = []
         real_thread = threading.Thread
         def tracked_thread(*args, **kwargs):
@@ -161,28 +162,43 @@ class BackgroundLogAdmissionTests(unittest.TestCase):
 
 class BackgroundStreamLifecycleTests(unittest.TestCase):
     def owner(self):
-        from types import MethodType
         from modules.capture_services.openwrt.auto_capture_service import AutoCaptureService
         owner = NS(_disposed=False, ssh=NS(_client=object(), connected=True),
                    _boot_log_lock=threading.Lock(), _boot_log_stop_event=threading.Event(),
-                   _boot_log_channel=None, _boot_log_thread=None, bootLogUpdated=Mock())
-        owner._run_boot_log_stream = MethodType(AutoCaptureService._run_boot_log_stream, owner)
+                   _boot_log_channel=None, _boot_log_thread=None, _boot_log_generation=0,
+                   bootLogUpdated=Mock())
+        for name in ('_run_boot_log_stream', '_start_background_thread',
+                     '_new_boot_log_thread', '_restart_boot_log_stream'):
+            setattr(owner, name, MethodType(getattr(AutoCaptureService, name), owner))
         return owner
 
-    def test_stream_restart_does_not_join_or_reuse_old_cancellation(self):
+    def test_stream_restart_waits_off_ui_before_opening_new_channel(self):
         from modules.capture_services.openwrt.auto_capture_service import AutoCaptureService
         owner = self.owner()
         old_cancel = owner._boot_log_stop_event
-        old_thread = Mock(); old_thread.is_alive.return_value = True
-        old_thread.join.side_effect = AssertionError("UI must never wait for old reader")
+        release, opened = threading.Event(), threading.Event()
+        old_thread = threading.Thread(target=lambda: release.wait(2))
         owner._boot_log_thread = old_thread
-        with patch("modules.capture_services.openwrt.auto_capture_service.threading.Thread") as thread:
+        old_thread.start()
+        workers = []
+        def start(thread):
+            workers.append(thread)
+            thread.start()
+        owner._start_background_thread = start
+        owner._run_boot_log_stream = lambda cancel, client: opened.set()
+        try:
             self.assertTrue(AutoCaptureService.start_boot_log_stream(owner, restart=True))
             self.assertTrue(old_cancel.is_set())
+            self.assertFalse(opened.is_set())
+            release.set()
+            self.assertTrue(opened.wait(1))
             self.assertIsNot(owner._boot_log_stop_event, old_cancel)
             self.assertFalse(owner._boot_log_stop_event.is_set())
-            self.assertIs(thread.call_args.kwargs["args"][0], owner._boot_log_stop_event)
-        old_thread.join.assert_not_called()
+        finally:
+            release.set()
+            old_thread.join(2)
+            for worker in workers:
+                worker.join(2)
 
     def test_late_stream_from_old_login_is_closed_without_publish(self):
         owner = self.owner(); old_client = owner.ssh._client; channel = Mock()

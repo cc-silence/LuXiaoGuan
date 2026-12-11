@@ -1,5 +1,12 @@
 # 抓包验收矩阵
 
+## 2026-12-10 Local desktop icons and output folders
+
+Local-only scope: shared bundled button icons and file-manager launch environment;
+no router operation changes. The same 46 targeted checks passed on Windows and
+native Debian 12 WSL. Debian 13 desktop acceptance remains pending.
+Exact limits and baseline suite failure: [validation](linux-desktop-actions-validation-20261210.md).
+
 更新日期：2026-11-14。本轮范围：无效信道、SSH 通道失败、扫描进程停止与恢复。不代表全部抓包功能已验收。
 
 ## 使用方法
@@ -207,3 +214,101 @@ Scan and per-target timeout defaults are both 60 seconds; persisted custom value
 Cancellation interrupts only the wait for downloaded result processing; queued/running local jobs remain available for save. Owned wireless resources are released before waiting for those jobs in final drain. Final session cleanup remains after saving to preserve local input files. Restoring/saving-existing stages update the progress display even while stopping. No realtime hint integration or parallel analysis redesign included.
 
 67 targeted tests passed, including blocked-job restore-before-save ordering and process ownership/recovery boundaries. Live router and Debian desktop unverified; no package built. Evidence: [validation](handshake-stop-drain-validation-20261121.json).
+
+## 2026-12-10 Password stop and scan recovery
+
+PWD-08: after cancelled verification, retry only audited read-only recovery
+queries under the existing deadline. If final cleanup remains unconfirmed, the
+next scan first attempts recovery for the current authenticated router before
+reading radio occupancy or creating resources. Failed recovery preserves the
+record and blocks scanning. Another router must not consume the original record.
+
+Review corrected connection changes during queue/submission, stale confirmation
+ordering and recovery before other task cleanup. Status: 131 focused Windows tests
+passed; 64 overlapping adjacent tests also passed after isolating one pre-existing
+local-record-dependent test fixture. No skips. Reported-device logs establish
+the cleanup failure and successful recovery on re-login; the cause of the remote
+channel closure remains unknown. Real-router validation of the change and native
+Debian 12 acceptance remain pending. No package built. Evidence and exact upstream
+source references: [validation](password-stop-scan-recovery-validation-20261210.md).
+
+## 2026-12-08 Performance and local lifecycle safeguards
+
+Two additional review rounds: static lock/cancellation/ownership review found an
+obsolete log-channel close holding the same lock used by UI stop/restart. Close
+now runs after releasing that lock; a regression checks lock availability inside
+the close callback. Round 1: 23 targeted tests passed. Round 2: 184 focused tests
+passed in 17.669 seconds on Windows, covering deployment admission/execution,
+shutdown ordering, privacy, background capture integration, stream restart,
+analysis cancellation/budgets and update transfer boundaries. Exceptions printed
+by injected failure scenarios were expected; the run ended OK with no skips.
+No live router or native Debian 12 validation was performed in these rounds.
+
+Review follow-up: restored missing worker construction in both deployment
+entries; closed service actions now reject new work before touching output paths
+or starting threads. Completion observers are reserved before side-effect workers
+start, so observer startup failure cannot release a live deployment's lock.
+Offline analysis uses its own Qt finished notification rather than a second
+observer that could race with Qt object disposal. Log-stream restart waits at
+most 15 seconds for the previous worker and reports failure without overlapping
+channels. Focused regression evidence is in `test_auto_capture_deploy_guards`,
+`test_auto_capture_shutdown` and `test_capture_performance_boundaries`.
+
+- Automatic-capture local workers are retained through actual thread completion
+  before shared SSH shutdown; deployment admission rejects duplicate in-flight
+  operations. Addressless PMKID/EAPOL lines contribute one bounded counter
+  instead of allocating one synthetic set entry per line.
+- Offline report analysis runs outside the UI thread with cancellation,
+  file-count, log-byte and deadline budgets. Capture-console trimming evicts a
+  larger batch while preserving the existing raw-text and privacy limits.
+- Offline evidence: `tests.test_capture_performance_boundaries`,
+  `tests.test_auto_capture_shutdown`, `tests.test_auto_capture_feature`,
+  `tests.test_auto_capture_display_privacy`, and
+  `tests.test_cracker_transfer_limits` are focused checks. Native Debian 12,
+  real-router cleanup, and real-screen sustained-load validation remain
+  pending; this entry does not claim router compatibility.
+
+### 2026-12-08 resumed regression review
+
+- Empty radio snapshots invalidate the layout cache. Restoring the same radios
+  shows the existing cards again in split and tabbed modes; unchanged snapshots
+  still avoid repeated layout construction.
+- Closed automatic-capture services reject result downloads, local analysis and
+  forced resource probes before starting workers or resolving output paths.
+  Existing deployment and capture button guards are covered by the same test.
+- Background-log fixtures use the shared worker admission interface. A real
+  controlled-thread test checks that restart returns without joining on the UI
+  thread and opens the next reader only after the old worker exits.
+- Windows local checks: 65 tests passed across deployment admission, shutdown,
+  performance boundaries, background integration and automatic capture. A
+  separate adjacent group of 58 checks passed (overlapping counts, not additive).
+  All 19 changed Python files compiled; replacement-character and repeated
+  question-mark scans found no matches. An initial shell-log timeout passed on
+  isolated rerun; no timeout or production shell behavior was changed.
+- This follow-up changes local admission and UI state restoration only, with no
+  router command, argument, package or radio behavior changes; OpenWrt command
+  compatibility review is therefore not expanded. Native Debian 12 desktop,
+  real-router operation and sustained real-screen load remain unverified.
+
+## 2026-12-11 Capture defaults and initial security policy
+
+- Regular single-target capture defaults to 120 seconds. Legacy persisted
+  settings whose old default was 60 seconds return to 120 seconds; a temporary
+  value changed through the session control is not persisted.
+- Initial security defaults to country CN only when the device explicitly
+  reports CN and the country-setting capability is explicitly `true`. Recheck
+  both conditions immediately before applying. If either check fails, do not
+  change router configuration and do not delete the original hotspot.
+- Offline evidence: `tests.test_capture_defaults_and_clear`,
+  `tests.test_router_policy` and `tests.test_router_policy_cn` passed, 29 tests
+  total, using the project `.venv` unittest environment. Additional runtime
+  fallback coverage in `tests.test_capture_runtime_timeout_defaults` passed 3
+  tests; 32 tests are recorded for this change.
+- Final focused reruns also passed 55 tests covering reconnect behavior and 20
+  adjacent capture/policy UI and apply checks. These overlapping regression
+  checks are evidence only and are not added to the 32 direct checks above.
+- OpenWrt official-source review status: no verified source reference or hash
+  is recorded for this round, so compatibility review is incomplete. This is
+  not an acceptance claim for all supported hardware or OpenWrt releases.
+- Real-router and Debian 12 validation remain pending. No release package was
+  built.

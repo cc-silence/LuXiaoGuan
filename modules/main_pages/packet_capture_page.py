@@ -4,8 +4,7 @@ from modules.capture_services.openwrt.password_verification import dictionary_pa
 from pathlib import Path
 from modules.capture_services.dependency_logging import LOGIN_CATEGORY, DEPENDENCY_CATEGORY, SCOPED_CATEGORIES
 
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout
 
 from modules.config_manager import ConfigManager
@@ -233,7 +232,9 @@ class PacketCapturePage(QFrame):
     def _save_openwrt_settings(self):
         """保存 OpenWrt 普通设置，明确不收集密码控件内容。"""
 
-        self.settings["openwrt"].update(self.openwrt_tab.collect_settings())
+        self.settings["openwrt"].update(
+            self.openwrt_tab.collect_settings(include_transient=False)
+        )
         # 已抓名单由常驻服务维护，这里合并后一起落盘，不经过页面表单。
         self.settings["openwrt"]["verified_bssids"] = (
             self.capture_service.verified_history_snapshot()
@@ -988,8 +989,12 @@ class PacketCapturePage(QFrame):
         except Exception as exc:
             self.info_panel.append_info(RESULT_DIR_INVALID, "error")
             return
-        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(directory))):
-            self.info_panel.append_info(f"打开保存目录失败：{directory}", "error")
+        from modules.platform_services.windows_shortcuts import open_folder_in_explorer
+        try:
+            if not open_folder_in_explorer(directory, on_error=lambda message: self.info_panel.append_info(message, "error")):
+                self.info_panel.append_info(f"打开保存目录失败：{directory}", "error")
+        except OSError as exc:
+            self.info_panel.append_info(str(exc), "error")
 
     def _save_settings_with_feedback(self):
         """保存抓包配置，失败时说明文件、原因和建议处理方式。"""

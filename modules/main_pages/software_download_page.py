@@ -1,5 +1,4 @@
-from PySide6.QtCore import Qt, QTimer, QUrl, Slot
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import Qt, QTimer, Slot
 
 from PySide6.QtWidgets import (
     QProgressBar,
@@ -606,7 +605,13 @@ class SoftwareDownloadPage(QFrame):
         name = row_data["node"].get("name", "未命名软件")
         directory = self._software_download_dir(row_data)
         if directory.exists():
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(directory)))
+            from modules.platform_services.windows_shortcuts import open_folder_in_explorer
+            try:
+                if not open_folder_in_explorer(directory, on_error=lambda message: self._append_info(message, level="error")):
+                    raise OSError("System rejected the directory-open request")
+            except OSError as exc:
+                self._append_info(str(exc), level="error")
+                return
         self._append_info(f"{name} 下载目录：{directory}")
 
     def show_download_info(self, row_data):

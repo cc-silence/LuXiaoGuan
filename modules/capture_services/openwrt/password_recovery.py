@@ -39,6 +39,29 @@ def _original_or_disabled(name, original, task_value='1'):
             + ('true' if original is None else 'false')+'; then :; else false; fi')
 
 
+class _RecoveryRunner:
+    """Keep every recovery request on its original authenticated connection."""
+    def __init__(self, runner, fingerprint=None):
+        from .command_retry_policy import connection_identity
+        self.runner = runner
+        self.identity = connection_identity(runner.ssh_client)
+        if fingerprint is not None and self.identity[2] != fingerprint:
+            raise RuntimeError('Authenticated recovery device fingerprint mismatch')
+
+    def __getattr__(self, name):
+        return getattr(self.runner, name)
+
+    def check(self):
+        from .command_retry_policy import require_connection
+        require_connection(self.runner.ssh_client, self.identity)
+
+    def run(self, *args, **kwargs):
+        self.check()
+        result = self.runner.run(*args, **kwargs, expected_connection=self.identity)
+        self.check()
+        return result
+
+
 class PasswordRecoveryJournal:
     def __init__(self,store,session,fingerprint,data=None):
         self.store,self.session,self.fingerprint=store,str(session),str(fingerprint)
@@ -99,12 +122,15 @@ class PasswordRecoveryJournal:
         if self.data is None:return
         validate(self.data)
         if fingerprint!=self.fingerprint:raise RuntimeError('Recovery device fingerprint mismatch')
+        runner = _RecoveryRunner(runner, fingerprint)
+        runner.check()
         if not self.data['radios'] and not self.data['modified']:
             self.discard()
             return
         deadline=deadline if deadline is not None else time.monotonic()+120
         def remaining():
             if cancel is not None and cancel.is_set():raise InterruptedError('Recovery cancelled')
+            runner.check()
             budget=deadline-time.monotonic()
             if budget<=0:raise TimeoutError('Recovery deadline exhausted')
             return budget

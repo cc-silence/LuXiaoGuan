@@ -178,7 +178,6 @@ class RouterNavigation(QWidget):
             controller.pages.setCurrentIndex(3)
         elif update:
             controller.pages.setCurrentIndex(2)
-        controller.sync_appearance()
         self.stack.setCurrentWidget(controller)
         self.refresh()
 

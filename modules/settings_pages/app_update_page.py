@@ -1,7 +1,8 @@
 """\u66f4\u65b0\u4e2d\u5fc3\uff1a\u8de8\u7248\u672c\u8bf4\u660e\u3001\u6587\u4ef6\u8ba1\u5212\u4e0e\u5b89\u5168\u91cd\u542f\u5165\u53e3\u3002"""
 from PySide6.QtCore import Qt,QEvent
 from modules.release_identity import DISPLAY_NAME
-from PySide6.QtWidgets import QApplication,QHBoxLayout,QLabel,QLineEdit,QTextEdit,QWidget,QVBoxLayout
+from PySide6.QtWidgets import QApplication,QFrame,QHBoxLayout,QLabel,QLineEdit,QScrollArea,QWidget,QVBoxLayout
+from modules.common_widgets.collapsible_section import CollapsibleSection
 from modules.common_widgets.combo_box import CommonComboBox
 from modules.common_widgets.rounded_progress_bar import RoundedProgressBar
 from .settings_widgets import create_hint_label,create_settings_button,create_settings_content_panel,create_settings_scroll_page,create_settings_section_title
@@ -95,10 +96,23 @@ class AppUpdatePage(QWidget):
         self.view_mode=CommonComboBox(container)
         self.view_mode.addItems(["\u672c\u6b21\u5168\u90e8\u66f4\u65b0\u8bf4\u660e","\u6240\u6709\u5386\u53f2\u7248\u672c"])
         self.view_mode.currentIndexChanged.connect(self.refresh);layout.addWidget(self.view_mode)
-        self.notes=QTextEdit(container);self.notes.setObjectName("settingsMessageText");self.notes.setReadOnly(True)
+        self.notes_scroll=QScrollArea(container)
+        self.notes_scroll.setWidgetResizable(True)
+        self.notes_scroll.setFrameShape(QFrame.NoFrame)
+        self.notes_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.notes_scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+        self.notes_scroll.viewport().setAutoFillBackground(False)
         from modules.ui_scale_manager import UiScaleManager
-        UiScaleManager.for_widget(parent).bind_metrics(self.notes,min_height=150)
-        layout.addWidget(self.notes,1)
+        UiScaleManager.for_widget(parent).bind_metrics(self.notes_scroll,min_height=150)
+        self.notes_container=QWidget(self.notes_scroll)
+        self.notes_container.setObjectName("settingsCardBody")
+        self.notes_container.setStyleSheet("QWidget#settingsCardBody { background: transparent; }")
+        self.notes_layout=QVBoxLayout(self.notes_container)
+        self.notes_layout.setContentsMargins(0,0,0,0)
+        self.notes_layout.setSpacing(6)
+        self.notes_scroll.setWidget(self.notes_container)
+        self.release_sections=[]
+        layout.addWidget(self.notes_scroll,1)
         if presenter is not None:presenter.stateChanged.connect(self.refresh)
         self.refresh()
 
@@ -228,22 +242,47 @@ class AppUpdatePage(QWidget):
         key=(id(latest),id(release),all_versions)
         if key==self._notes_key:return
         self._notes_key=key
-        from modules.app_update_services.catalog import format_history,history_rows,history_text
+        from modules.app_update_services.catalog import history_rows
         current=p.checker.current_version if p else ""
         revision=p.checker.resource_revision if p else 0
         history=getattr(latest,"history",()) if latest else ()
         if latest and latest.catalog:
-            notes=history_text(latest.catalog,current,all_versions,revision) or "\u6ca1\u6709\u5f85\u66f4\u65b0\u7684\u7248\u672c\uff0c\u53ef\u5207\u6362\u67e5\u770b\u6240\u6709\u5386\u53f2\u7248\u672c\u3002"
+            rows=list(reversed(history_rows(latest.catalog["history"],current,all_versions,revision)))
+            empty_message="\u6ca1\u6709\u5f85\u66f4\u65b0\u7684\u7248\u672c\uff0c\u53ef\u5207\u6362\u67e5\u770b\u6240\u6709\u5386\u53f2\u7248\u672c\u3002"
         elif history:
-            notes=format_history(history_rows(history,current,all_versions,revision))
-            if not notes:
-                notes=("\u6682\u65e0\u53ef\u663e\u793a\u7684\u5386\u53f2\u7248\u672c\u3002" if all_versions else
-                       "\u6ca1\u6709\u5f85\u66f4\u65b0\u7684\u7248\u672c\uff0c\u53ef\u5207\u6362\u67e5\u770b\u6240\u6709\u5386\u53f2\u7248\u672c\u3002")
+            rows=list(reversed(history_rows(history,current,all_versions,revision)))
+            empty_message=("\u6682\u65e0\u53ef\u663e\u793a\u7684\u5386\u53f2\u7248\u672c\u3002" if all_versions else
+                           "\u6ca1\u6709\u5f85\u66f4\u65b0\u7684\u7248\u672c\uff0c\u53ef\u5207\u6362\u67e5\u770b\u6240\u6709\u5386\u53f2\u7248\u672c\u3002")
         else:
             src=release or latest
-            notes=(src.notes if src else "") or ("\u5f53\u524d\u7248\u672c\u6682\u65e0\u53ef\u663e\u793a\u7684\u66f4\u65b0\u8bf4\u660e\u3002" if all_versions
-                   else "\u68c0\u67e5\u66f4\u65b0\u540e\uff0c\u8fd9\u91cc\u4f1a\u663e\u793a\u76f8\u5e94\u7684\u66f4\u65b0\u8bf4\u660e\u3002")
-        if notes!=self.notes.toPlainText():self.notes.setPlainText(notes)
+            rows=[{"version":src.version,"resource_revision":getattr(src,"resource_revision",0),"published_at":"","notes":src.notes}] if (src and src.notes) else []
+            empty_message=("\u5f53\u524d\u7248\u672c\u6682\u65e0\u53ef\u663e\u793a\u7684\u66f4\u65b0\u8bf4\u660e\u3002" if all_versions
+                           else "\u68c0\u67e5\u66f4\u65b0\u540e\uff0c\u8fd9\u91cc\u4f1a\u663e\u793a\u76f8\u5e94\u7684\u66f4\u65b0\u8bf4\u660e\u3002")
+        self._rebuild_release_sections(rows,empty_message)
+
+    def _rebuild_release_sections(self,rows,empty_message):
+        while self.notes_layout.count():
+            child=self.notes_layout.takeAt(0)
+            widget=child.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self.release_sections.clear()
+        if not rows:
+            self.notes_layout.addWidget(create_hint_label(empty_message,self.notes_container))
+            self.notes_layout.addStretch(1)
+            return
+        for item in rows:
+            title=item["version"]+(f" (\u8d44\u6e90\u66f4\u65b0 {item['resource_revision']})" if item.get("resource_revision") else "")
+            date_part=(item.get("published_at") or "")[:10]
+            section=CollapsibleSection(title,description=date_part,expanded=False,parent=self.notes_container)
+            body_label=QLabel(item.get("notes") or "\u672c\u7248\u672c\u6682\u65e0\u66f4\u65b0\u8bf4\u660e\u3002",section)
+            body_label.setTextFormat(Qt.PlainText)
+            body_label.setWordWrap(True)
+            body_label.setTextInteractionFlags(Qt.TextSelectableByMouse|Qt.TextSelectableByKeyboard)
+            section.addWidget(body_label)
+            self.notes_layout.addWidget(section)
+            self.release_sections.append(section)
+        self.notes_layout.addStretch(1)
 
 
 def build_app_update_page(window):

@@ -69,7 +69,7 @@ local fixed_files=__FILES__
 local visible={
  system={"hostname","timezone","zonename","enabled","server","enable_server","log_proto","conloglevel","cronloglevel","log_ip"},
  network={"proto","auto","disabled","device","type","ifname","ipaddr","netmask","gateway","broadcast","macaddr","hostname","name","network","rm_owner","ports"},
- wireless={"mode","ssid","device","network","encryption","macaddr","disabled","band","hwmode","channel","htmode","rm_identity_backup","rm_wds_backup","rm_bridge","lxg_boot_disabled"},
+  wireless={"mode","ssid","device","network","encryption","macaddr","disabled","band","hwmode","channel","htmode","country","rm_identity_backup","rm_wds_backup","rm_bridge","lxg_boot_disabled"},
  firewall={"name","device","subnet","extra_src","extra_dest","src","dest","proto","icmp_type","family","target","dest_port","enabled","network","input","output","forward","src_ip","dest_ip","src_port","extra"},
  dhcp={"interface","quietdhcp","ra","dhcpv6","start","limit","ignore","dhcp_option"},dropbear={"Interface","DirectInterface","Port","enable"},
  uhttpd={"home","listen_http","listen_https","redirect_https","enabled","index_page"},luci={"lang"},fstab={"auto_mount","anon_swap"}
@@ -151,7 +151,7 @@ end
 local allowed={
  system={hostname=true,timezone=true,zonename=true,enabled=true,server=true,enable_server=true,log_proto=true,conloglevel=true,cronloglevel=true},
  network={macaddr=true,hostname=true,ipaddr=true,netmask=true,broadcast=true},
- wireless={ssid=true,macaddr=true,disabled=true,device=true,mode=true,network=true,encryption=true,key=true,lxg_boot_disabled=true},
+  wireless={ssid=true,macaddr=true,disabled=true,device=true,mode=true,network=true,encryption=true,key=true,country=true,lxg_boot_disabled=true},
  firewall={name=true,src=true,dest=true,proto=true,icmp_type=true,family=true,target=true,dest_port=true,enabled=true},
  dhcp={quietdhcp=true},dropbear={Interface=true,DirectInterface=true},uhttpd={listen_http=true,listen_https=true,redirect_https=true},
  luci={lang=true},fstab={auto_mount=true,anon_swap=true}
@@ -253,6 +253,10 @@ __AP_HELPERS__
 local function policy_ap_ready()
  local ap=req.ap
  if type(ap)~="table" or not name(ap.radio) or not name(ap.section) then fail("values") end
+ local c=uci.cursor()
+ if ap.country then
+  if not c:load("wireless") or c:get("wireless",ap.radio,"country")~=ap.country then return {ready=false} end
+ end
  local radio=optional("network.wireless","status",{})[ap.radio] or {}
  if not radio.up or radio.pending then return {ready=false} end
  for _,iface in ipairs(radio.interfaces or {}) do

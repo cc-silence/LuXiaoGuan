@@ -1,20 +1,34 @@
 """Explorer navigation helpers; desktop shortcuts live in desktop_shortcut."""
 from pathlib import Path
+import os
+import shutil
 
 
 
-def open_folder_in_explorer(directory):
+def open_folder_in_explorer(directory, *, on_error=None):
     """在资源管理器中打开指定目录，目录不存在时自动创建。
 
-    返回值：无。
+    返回值：是否已提交打开请求；Linux 后续启动失败通过 on_error 回报。
     副作用：可能创建目录并打开资源管理器窗口。
     """
-    from PySide6.QtGui import QDesktopServices
-    from PySide6.QtCore import QUrl
-
-    path = Path(directory)
+    path = Path(directory).expanduser().resolve()
     path.mkdir(parents=True, exist_ok=True)
-    QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+    if os.name == "nt":
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtCore import QUrl
+        return bool(QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))))
+    from .desktop_launcher import launch_desktop_command
+
+    for program in ("xdg-open", "gio"):
+        executable = shutil.which(program)
+        if not executable:
+            continue
+        command = [executable, "open", str(path)] if program == "gio" else [executable, str(path)]
+        try:
+            return launch_desktop_command(command, on_error)
+        except OSError:
+            continue
+    raise OSError("未找到可用的 Linux 文件管理器（需要 xdg-open 或 gio）。")
 
 
 def select_file_in_explorer(filename):

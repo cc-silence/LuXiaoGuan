@@ -49,6 +49,11 @@ class PrivacyLogView(QPlainTextEdit):
         extra = self._raw.characterCount() - 1 - self.MAX_RAW_CHARACTERS
         if extra <= 0:
             return False
+        # Evict a small batch so a full privacy projection is amortized across
+        # many appends, while keeping the same hard memory ceiling. Tiny test
+        # and embedded views retain their exact whole-row trimming semantics.
+        if self.MAX_RAW_CHARACTERS >= 10000:
+            extra += self.MAX_RAW_CHARACTERS // 10
         cursor = QTextCursor(self._raw)
         cursor.setPosition(0)
         cursor.setPosition(extra, QTextCursor.KeepAnchor)

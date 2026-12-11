@@ -74,7 +74,11 @@ class CaptureToolPanel(QWidget):
         self.capture_seconds = self._spin(handshake_group, 0, 3600, "秒")
         self.capture_seconds.set_compact_digits(3)
         self.capture_seconds.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.capture_seconds.setToolTip("每个信号最多等待多久，建议保留 180 秒。连接活动少时可调高，但整个任务会更久；填 0 使用程序默认时长，不代表立即停止。")
+        self.capture_seconds.setToolTip(
+            "每个信号最多等待多久，默认 120 秒，每次打开软件都会恢复为 120 秒；"
+            "本页修改只在本次运行内生效，不会保存。连接活动少时可临时调高，但整个任务会更久；"
+            "填 0 使用程序默认时长，不代表立即停止。"
+        )
         self.handshake_rounds_mode = QComboBox(handshake_group)
         self.handshake_rounds_mode.setObjectName("captureComboBox")
         self.handshake_rounds_mode.addItem("固定轮数", "fixed")
@@ -216,7 +220,9 @@ class CaptureToolPanel(QWidget):
         self.dictionary_rounds_check.setChecked(bool(settings.get("password_dictionary_rounds", False)))
         self.band_combo.setCurrentText(str(settings.get("band", "2.4G")))
         self.scan_seconds.setValue(int(settings.get("scan_seconds", 120)))
-        self.capture_seconds.setValue(int(settings.get("idle_timeout_seconds", 60)))
+        # 单目标超时是本次运行的临时参数：不读取上次保存值，始终从默认 120 秒开始，
+        # 用户修改只在当前会话内生效，关闭软件后回到默认，不写回配置。
+        self.capture_seconds.setValue(120)
         self.handshake_rounds.setValue(int(settings.get("handshake_rounds", 3)))
         self.handshake_rounds_mode.setCurrentIndex(1 if bool(settings.get("handshake_rounds_infinite", False)) else 0)
         self._apply_rounds_mode_enabled()
@@ -228,17 +234,23 @@ class CaptureToolPanel(QWidget):
         self._apply_rounds_mode_enabled()
         self.settingsChanged.emit()
 
-    def collect_settings(self):
-        """返回工具栏控制的配置字段。"""
+    def collect_settings(self, include_transient=True):
+        """返回工具栏控制的配置字段。
 
-        return {
+        include_transient=False 用于写回配置，排除单目标超时这类只在本次运行
+        使用、下次打开软件恢复默认的临时参数；任务执行仍用默认值取当前输入。
+        """
+
+        data = {
             "password_dictionary_rounds": self.dictionary_rounds_check.isChecked(),
             "band": self.band_combo.currentText(),
             "scan_seconds": self.scan_seconds.value(),
-            "idle_timeout_seconds": self.capture_seconds.value(),
             "handshake_rounds": self.handshake_rounds.value(),
             "handshake_rounds_infinite": self.handshake_rounds_mode.currentData() == "infinite",
         }
+        if include_transient:
+            data["idle_timeout_seconds"] = self.capture_seconds.value()
+        return data
 
 
     def set_action_availability(self, connected, busy, enabled_features, task_type="", task_state="", pause_state="", wps_entry="quick", scan_progress=None, wps_system_support=""):

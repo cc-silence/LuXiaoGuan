@@ -6,6 +6,7 @@ import secrets
 from .uci_booleans import netifd_bool, shell_bool
 from .wireless_identity import generate_unique_mac
 from .relocation_identity import generate_relocation_hostname
+from .wireless_capabilities import option_supported
 
 ITEMS = {
  "time": ("\u81ea\u52a8\u6821\u51c6\u65f6\u95f4", "\u8054\u7f51\u540e\u6821\u51c6\u65f6\u949f\u3002"),
@@ -73,6 +74,13 @@ def single(s,config,kind):
 
 def words(value):
     return value if isinstance(value,list) else str(value or "").split()
+
+
+def country_supported(radio,country):
+    """Require both the live device schema and advertised regulatory country."""
+    return option_supported(radio,"country") and any(
+        isinstance(row,dict) and row.get("iso3166",row.get("code"))==country
+        for row in radio.get("countries",()))
 
 
 def boot_state_reason(s):
@@ -313,7 +321,10 @@ class Builder:
                 ssid=generate_relocation_hostname()
                 if ssid.casefold() not in existing:break
             else:raise ValueError("无法生成不重复的热点名称。")
-        self.plan["new_ap"]=dict(section="lxg_initial_"+secrets.token_hex(4),radio=candidates[0]["name"],ssid=ssid,mac=self.mac(),password=password)
+        ap=dict(section="lxg_initial_"+secrets.token_hex(4),radio=candidates[0]["name"],ssid=ssid,mac=self.mac(),password=password)
+        if country_supported(candidates[0],"CN"):
+            ap["country"]="CN"
+        self.plan["new_ap"]=ap
         self.plan["delete_defaults"]=defaults
 
     def boot(self,options):

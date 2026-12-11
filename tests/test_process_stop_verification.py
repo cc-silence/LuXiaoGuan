@@ -67,6 +67,8 @@ class PendingRecoveryAdmissionTests(unittest.TestCase):
     def test_pending_message_explains_relogin_scan_and_failure_steps(self):
         from modules.capture_services.backends.openwrt_backend import OpenWrtCaptureBackend
         backend = OpenWrtCaptureBackend()
+        backend.password_recovery_store = Mock()
+        backend.password_recovery_store.records.return_value = []
         backend.reconnect_cleanup.pending = object()
         with self.assertRaises(RuntimeError) as caught:
             backend.reconnect_cleanup.require_ready()

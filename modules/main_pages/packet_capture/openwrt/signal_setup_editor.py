@@ -39,8 +39,18 @@ def configure_ap(dialog, environment):
          for c in radio.get("channels", []) if not c.get("restricted")], radio.get("channel"), preserve=True)
     from .signal_radio_fields import configure_radio_fields, power_current_label
     configure_radio_fields(dialog, radio, data.get("features", {}))
-    fill(dialog.country, [(c.get("iso3166", c.get("code", "")) + " · " + c.get("country", ""), c.get("iso3166", c.get("code")))
-         for c in radio.get("countries", []) if len(c.get("iso3166", c.get("code", ""))) == 2], radio.get("country"), preserve=True)
+    countries = [(c.get("iso3166", c.get("code", "")) + " · " + c.get("country", ""), c.get("iso3166", c.get("code")))
+                 for c in radio.get("countries", []) if len(c.get("iso3166", c.get("code", ""))) == 2]
+    fill(dialog.country, countries, radio.get("country"), preserve=True)
+    if option_supported(radio, "country"):
+        cn_index = dialog.country.findData("CN")
+        if cn_index >= 0:
+            dialog.country.setCurrentIndex(cn_index)
+            cur_channel = str(radio.get("channel", ""))
+            if radio.get("band") == "5g" and cur_channel.isdigit() and 100 <= int(cur_channel) <= 144:
+                auto_index = dialog.channel.findData("auto")
+                if auto_index >= 0:
+                    dialog.channel.setCurrentIndex(auto_index)
     fill(dialog.power, [(str(p["dbm"]) + " dBm · " + str(p.get("mw", "?")) + " mW", str(p["dbm"]))
          for p in radio.get("powers", [])], radio.get("txpower"), preserve=True)
     dialog.power.setItemText(0, power_current_label(radio))

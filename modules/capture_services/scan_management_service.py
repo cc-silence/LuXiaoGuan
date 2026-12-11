@@ -1,4 +1,4 @@
-"""Read-only scan preflight using the shared capture task lifecycle."""
+"""Recover owned verification state, then inspect the scan management path."""
 from dataclasses import dataclass
 from uuid import uuid4
 from PySide6.QtCore import QObject, Signal
@@ -55,6 +55,10 @@ class ScanManagementService(QObject):
         fingerprint = backend.ssh_client.host_fingerprint
         if not fingerprint:
             raise RuntimeError("\u767b\u5f55\u8fde\u63a5\u5df2\u53d8\u5316\uff0c\u8bf7\u91cd\u65b0\u767b\u5f55\u540e\u518d\u626b\u63cf\u3002")
+        from .openwrt.password_recovery_admission import prepare_scan
+        # Complete the already-authorized task cleanup before interpreting its
+        # temporary station as business traffic or asking for a new takeover.
+        prepare_scan(backend, fingerprint, event)
         band = "5G" if options.get("band") == "5G" else "2.4G"
         phy = backend._find_scan_radio(band, event, idle_radio_only=bool(options.get("idle_radio_only", False)))
         link = read_management_link(backend.command_runner, event)

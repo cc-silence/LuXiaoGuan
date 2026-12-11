@@ -19,7 +19,10 @@ from PySide6.QtGui import QPainter, QColor, QLinearGradient, QPen, QBrush
 from PySide6.QtWidgets import QPushButton, QStyleOptionButton, QStyle, QGraphicsOpacityEffect
 
 
-class SweepButton(QPushButton):
+from modules.common_widgets.action_button import ActionButton
+
+
+class SweepButton(ActionButton):
     """QPushButton 子类，带边框扫光效果。"""
 
     _MS_PER_PX = 8

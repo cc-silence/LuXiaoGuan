@@ -1,9 +1,9 @@
 """猜密码字典列表，参照 WiKey 的三列结构，复用 \u8def\u5c0f\u7ba1 公共按钮和委托。"""
 from pathlib import Path
-from PySide6.QtCore import Qt, Signal, QUrl
+from PySide6.QtCore import Qt, Signal
 from modules.main_pages.packet_capture.ui_helpers import VerticalResizeHandle
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QTreeWidget, QTreeWidgetItem, QHeaderView, QAbstractItemView, QFileDialog
-from PySide6.QtGui import QShortcut, QKeySequence, QDesktopServices
+from PySide6.QtGui import QShortcut, QKeySequence
 from modules.common_widgets.spaced_item_delegate import SpacedItemDelegate
 from modules.main_pages.page_action_buttons import create_page_text_button
 from modules.dialog_theme import detect_light_theme, create_themed_menu
@@ -141,8 +141,17 @@ class PasswordDictionaryEditor(QWidget):
         if not directory.is_dir():
             MessageDialog("目录不存在", "字典所在目录已移动或删除。", self).exec()
             return
-        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(directory.resolve()))):
-            MessageDialog("打开失败", "无法打开字典所在目录。", self).exec()
+        from modules.platform_services.windows_shortcuts import open_folder_in_explorer
+        try:
+            if not open_folder_in_explorer(directory.resolve(), on_error=self._directory_error):
+                self._directory_error("无法打开字典所在目录。")
+        except OSError as exc:
+            self._directory_error(str(exc))
+
+    def _directory_error(self, message):
+        from shiboken6 import isValid
+        if isValid(self):
+            MessageDialog("打开失败", message, self).exec()
 
     def remove_selected(self):
         items=self.tree.selectedItems()

@@ -141,6 +141,8 @@ class RetryLifecycleTests(unittest.TestCase):
         from modules.capture_services.openwrt.models import OpenWrtRadioInfo
         ssh=NS(_client=object(),connected=True,host_fingerprint='same')
         runner=Mock();service=Mock()
+        service.lifecycle = None
+        service._disposed = False
         lane=AutoCaptureRadioSession(OpenWrtRadioInfo('radio1',interface='phy1'),runner,ssh,Path(tempfile.gettempdir()),service)
         lane.stats.state='error';lane.remote_cap_file='/root/cap/previous.pcapng'
         lane._monitor_creation_attempted=True

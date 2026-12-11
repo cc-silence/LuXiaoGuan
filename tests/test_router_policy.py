@@ -179,6 +179,13 @@ def environment():
     return dict(radios=[dict(name="radio7",band="2g",capabilities=CAPABILITIES,channels=[dict(mhz=2412,restricted=False)])])
 
 
+def environment_with_cn():
+    value=environment()
+    value["radios"][0]["countries"]=[dict(iso3166="CN",country="China")]
+    value["radios"][0]["option_support"]={"device":{"country":True}}
+    return value
+
+
 @unittest.skipUnless(LuaRuntime,"Lua runtime unavailable")
 class PolicyTests(unittest.TestCase):
     def setUp(self):self.d=PolicyDevice();self.cancel=self.d.cancel;self.p=self.d.policy
@@ -210,6 +217,26 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(self.d.config,before)
         self.assertTrue(any("\u5347\u7ea7" in x for x in plan["skipped"]))
         self.assertEqual(plan["new_address"],"192.168.11.1")
+
+    def test_initial_replacement_defaults_to_cn_only_when_radio_supports_it(self):
+        s=self.p.read(self.cancel)
+        supported=build_plan(s,"initial",dict(items=["replace_ap"]),environment_with_cn())
+        unsupported=build_plan(s,"initial",dict(items=["replace_ap"]),environment())
+        self.assertEqual(supported["new_ap"]["country"],"CN")
+        self.assertNotIn("country",unsupported["new_ap"])
+
+    def test_initial_cn_requires_explicit_device_option_support(self):
+        snapshot=self.p.read(self.cancel)
+        for support in (False,None,{},"true",1):
+            with self.subTest(support=support):
+                env=environment_with_cn()
+                env["radios"][0]["option_support"]={"device":{"country":support}}
+                plan=build_plan(snapshot,"initial",dict(items=["replace_ap"]),env)
+                self.assertNotIn("country",plan["new_ap"])
+        env=environment_with_cn()
+        del env["radios"][0]["option_support"]
+        plan=build_plan(snapshot,"initial",dict(items=["replace_ap"]),env)
+        self.assertNotIn("country",plan["new_ap"])
 
     def test_ipv6_ping_drop_does_not_remove_neighbor_or_packet_too_big_rules(self):
         s=self.p.read(self.cancel)

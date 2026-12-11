@@ -58,6 +58,14 @@ def prepare_login(backend, fingerprint, cancel=None, progress_callback=None):
     return recovered, ''
 
 
+def prepare_scan(backend, fingerprint, cancel=None):
+    """Recover password state only after other task resources are released."""
+    if cancel is not None and cancel.is_set():
+        raise InterruptedError('Scan cancelled')
+    backend.reconnect_cleanup.require_task_cleanup_ready()
+    return prepare_login(backend, fingerprint, cancel)
+
+
 def require_ready(backend, action=None, arguments=None):
     if action is not None:
         readonly = {'capture_monitor_preview','local_list','local_upload_selection',

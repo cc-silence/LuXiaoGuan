@@ -135,8 +135,13 @@ class RouterRuntime(QObject):
         """\u670d\u52a1\u5b8c\u6210\u6e05\u7406\u540e\u624d\u91ca\u653e\u7a97\u53e3\uff0c\u65e0\u8f6e\u8be2\u6216\u5ef6\u65f6\u8865\u4e01\u3002"""
         if not self._exiting or self._ready_to_close:
             return
+        if self.capture_service._shutdown_failed:
+            self._exiting = False
+            if self.main_window is not None:
+                self.main_window.setEnabled(True)
+            return
         if (self.idle_blockers() or self.app_updates.active or self.cracker_updates.active
-                or not self.capture_service._shutdown_started):
+                or not self.capture_service._shutdown_complete):
             return
         if not self._history_closed:
             if not self._history_closing:

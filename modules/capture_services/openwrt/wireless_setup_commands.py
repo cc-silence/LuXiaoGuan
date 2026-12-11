@@ -465,6 +465,21 @@ local function status()
    if type(actual)~="string" or actual:lower()~=expected:lower() then return observed({ready=false,identity_pending=true}) end
   end
   local ready=ap_ready(bus,iface,c:get("wireless",req.section,"ssid"),evidence)
+  if not ready and evidence.cac_active~=true then
+   for _,v in ipairs(rs.interfaces or {}) do
+    local other=v.ifname
+    if type(other)=="string" and other~=iface and other:match("^[%w_.:%-]+$") and type(v.section)=="string" and c:get("wireless",v.section,"mode")=="ap" then
+     local sibling={}
+     ap_ready(bus,other,c:get("wireless",v.section,"ssid"),sibling)
+     if sibling.cac_active==true then
+      for _,k in ipairs({"cac_active","cac_seconds","cac_seconds_left","cac_event"}) do
+       if sibling[k]~=nil then evidence[k]=sibling[k] end
+      end
+      break
+     end
+    end
+   end
+  end
   return observed({ready=ready,reason=not ready and "wireless_ap_pending" or nil})
  end
  if req.expected_mac and req.expected_mac~="" then

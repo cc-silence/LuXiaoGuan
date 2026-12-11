@@ -45,13 +45,33 @@ def verify_bundle_manifest(raw, public_key=PUBLIC_KEY, kind="common", *, current
     if type(p.get("unpacked_size")) is not int or not 1 <= p["unpacked_size"] <= 1024**3:
         raise ValueError("Invalid signed unpacked size")
     filename = str(p.get("filename", ""))
-    if not re.fullmatch(re.escape(spec.filename_prefix) + r"[0-9A-Za-z_-]+\.zip", filename):
+    if not re.fullmatch(re.escape(spec.filename_prefix) + r"[0-9A-Za-z_-]+(?:-delta)?\.zip", filename):
         raise ValueError("\u79bb\u7ebf\u5305\u6587\u4ef6\u540d\u65e0\u6548\u3002")
     expected = GATEWAY + "/offline/" + spec.namespace + "/files/" + p["sha256"] + "/" + filename
     from modules.app_update_services.sources import offline_asset
     github = offline_asset(kind, p["sha256"], filename)
     if p.get("url") not in {expected, github}:
         raise ValueError("\u79bb\u7ebf\u5305\u5730\u5740\u4e0e\u6307\u7eb9\u4e0d\u5339\u914d\u3002")
+    delta = p.get("delta")
+    if delta is not None:
+        if not isinstance(delta, dict):
+            raise ValueError("\u589e\u91cf\u79bb\u7ebf\u5305\u5143\u6570\u636e\u65e0\u6548\u3002")
+        base = str(delta.get("base_sha256", ""))
+        if not re.fullmatch("[a-f0-9]{64}", base) or base == p["sha256"]:
+            raise ValueError("\u589e\u91cf\u79bb\u7ebf\u5305\u57fa\u7ebf\u65e0\u6548\u3002")
+        if delta.get("target_sha256", p["sha256"]) != p["sha256"]:
+            raise ValueError("\u589e\u91cf\u79bb\u7ebf\u5305\u76ee\u6807\u4e0e\u6e05\u5355\u4e0d\u4e00\u81f4\u3002")
+        if not re.fullmatch("[a-f0-9]{64}", str(delta.get("sha256", ""))):
+            raise ValueError("\u589e\u91cf\u79bb\u7ebf\u5305\u6307\u7eb9\u65e0\u6548\u3002")
+        if type(delta.get("size")) is not int or not 1 <= delta["size"] <= MAX_ARCHIVE:
+            raise ValueError("\u589e\u91cf\u79bb\u7ebf\u5305\u5bb9\u91cf\u65e0\u6548\u3002")
+        delta_filename = str(delta.get("filename", ""))
+        if not re.fullmatch(re.escape(spec.filename_prefix) + r"[0-9A-Za-z_-]+-delta\.zip", delta_filename):
+            raise ValueError("\u589e\u91cf\u79bb\u7ebf\u5305\u6587\u4ef6\u540d\u65e0\u6548\u3002")
+        if delta.get("url") != offline_asset(kind, p["sha256"], delta_filename):
+            raise ValueError("\u589e\u91cf\u79bb\u7ebf\u5305\u5730\u5740\u4e0e\u6307\u7eb9\u4e0d\u5339\u914d\u3002")
+        if "changed_objects" in delta and (type(delta["changed_objects"]) is not int or delta["changed_objects"] < 0):
+            raise ValueError("\u589e\u91cf\u79bb\u7ebf\u5305\u5bf9\u8c61\u6570\u91cf\u65e0\u6548\u3002")
     require_client_version(p, current_version)
     return p
 

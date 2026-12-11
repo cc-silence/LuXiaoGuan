@@ -1,6 +1,5 @@
 """Shared download confirmation and progress for both dependency groups."""
-from PySide6.QtCore import QObject, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QObject
 from pathlib import Path
 from modules.common_widgets.common_dialogs import MessageDialog
 from PySide6.QtWidgets import QHBoxLayout, QLabel
@@ -89,8 +88,17 @@ class CommonBundleControls(QObject):
                 self.service.refresh_local()
             MessageDialog("\u76ee\u5f55\u4e0d\u53ef\u7528", "\u672c\u5730\u79bb\u7ebf\u5305\u5df2\u79fb\u52a8\u6216\u5220\u9664\uff0c\u8bf7\u91cd\u65b0\u68c0\u67e5\u3002", self.card).exec()
             return
-        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.resolve()))):
-            MessageDialog("\u6253\u5f00\u5931\u8d25", "\u65e0\u6cd5\u6253\u5f00\u4f9d\u8d56\u5305\u76ee\u5f55\u3002", self.card).exec()
+        from modules.platform_services.windows_shortcuts import open_folder_in_explorer
+        try:
+            if not open_folder_in_explorer(path.resolve(), on_error=self._directory_error):
+                self._directory_error("无法打开依赖包目录。")
+        except OSError as exc:
+            self._directory_error(str(exc))
+
+    def _directory_error(self, message):
+        from shiboken6 import isValid
+        if isValid(self.card):
+            MessageDialog("打开失败", message, self.card).exec()
 
     def _attach(self, service):
         self.service = service
@@ -119,9 +127,12 @@ class CommonBundleControls(QObject):
             return
         from modules.capture_services.openwrt.bundle_status import revision_label
         series = sorted({".".join(str(v).split(".")[:2]) for v in payload.get("releases", [])})
+        download_size = payload.get("download_size", payload["size"])
         message = (self.spec.title + "\u79bb\u7ebf\u5305"
-                   + "\n\u4e0b\u8f7d\u5927\u5c0f\uff1a" + size_text(payload["size"])
+                   + "\n\u672c\u6b21\u4e0b\u8f7d\u5927\u5c0f\uff1a" + size_text(download_size)
                    + "\n\u89e3\u538b\u540e\u7ea6\uff1a" + size_text(payload["unpacked_size"]))
+        if payload.get("incremental"):
+            message += "\n\u5df2\u590d\u7528\u672c\u5730\u65e7\u5305\u5185\u5bb9\uff0c\u5b8c\u6574\u5305\u5927\u5c0f\uff1a" + size_text(payload.get("full_size", payload["size"]))
         message += "\n线上资源版本：" + revision_label(payload)
         if self.service.local_status.get("installed"):
             message += "\n当前本地版本：" + self.service.local_status.get("label", "")

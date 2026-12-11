@@ -442,11 +442,12 @@ class OpenWrtPage(QWidget):
         self.settings["access_point_column_widths"] = list(widths)
         self.settingsChanged.emit()
 
-    def collect_settings(self):
+    def collect_settings(self, include_transient=True):
         """收集抓包设置页的普通字段，保留没有独立控件的安全偏好。
 
         返回值不含 SSH 密码。`skip_scan_confirmation` 等由确认流程写入、没有独立控件
         的字段必须从当前配置继承，不能因一次页面保存被意外重置。
+        include_transient=False 用于持久化配置，排除只在当前运行生效的单目标超时。
         """
 
         data = dict(self.settings)
@@ -455,8 +456,12 @@ class OpenWrtPage(QWidget):
         data.update(self.login_page.collect_settings())
         data.update(self.dependency_page.collect_settings())
         if "capture" in self._created_pages:
-            data.update(self._created_pages["capture"].tools.collect_settings())
+            data.update(self._created_pages["capture"].tools.collect_settings(
+                include_transient=include_transient,
+            ))
             data.update(self._created_pages["capture"].access_points.mask_state())
+        if not include_transient:
+            data.pop("idle_timeout_seconds", None)
         return data
 
     def set_light_theme(self, enabled):

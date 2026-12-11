@@ -895,6 +895,12 @@ class OpenWrtCaptureBackend(CaptureBackend):
 
         if not self.ssh_client.connected:
             raise RuntimeError("OpenWrt 尚未连接，不能开始 Wi-Fi 扫描。")
+        fingerprint = self.ssh_client.host_fingerprint
+        expected_fingerprint = settings.get("management_scan_fingerprint", "")
+        if expected_fingerprint and expected_fingerprint != fingerprint:
+            raise RuntimeError("\u626b\u63cf\u6761\u4ef6\u6216\u767b\u5f55\u8fde\u63a5\u5df2\u53d8\u5316\uff0c\u8bf7\u91cd\u65b0\u5f00\u59cb\u626b\u63cf\u3002")
+        from ..openwrt.password_recovery_admission import prepare_scan
+        prepare_scan(self, fingerprint, cancel_event)
         self._ensure_remote_tmp(cancel_event, allow_unavailable_password_record=True)
         band = "5G" if settings.get("band") == "5G" else "2.4G"
         self.reconnect_cleanup.require_ready(allow_unavailable_password_record=True)
@@ -1158,7 +1164,7 @@ class OpenWrtCaptureBackend(CaptureBackend):
                 record.interface,
                 session_id,
                 target,
-                settings.get("idle_timeout_seconds", 60) or 60,
+                settings.get("idle_timeout_seconds", 120) or 120,
                 self.workspace_manager,
                 cancel_event,
                 progress_callback,
@@ -1886,7 +1892,7 @@ class OpenWrtCaptureBackend(CaptureBackend):
                 record.interface,
                 session_id,
                 target,
-                settings.get("idle_timeout_seconds", 60) or 60,
+                settings.get("idle_timeout_seconds", 120) or 120,
                 self.workspace_manager,
                 cancel_event,
                 labeled,

@@ -26,6 +26,30 @@ def linux_user_directory(kind, environ=None, home=None):
     return base / APP_DIRECTORY
 
 
+def user_desktop_directory():
+    """Return the current user's configured desktop directory.
+
+    Linux uses Qt's XDG-aware desktop lookup. Windows keeps the existing
+    registry based lookup. Imports stay local so console path helpers do not
+    require a Qt application or a Windows-only module at import time.
+    """
+    if not is_linux():
+        from .windows_user_paths import current_user_desktop
+
+        return current_user_desktop()
+    try:
+        from PySide6.QtCore import QStandardPaths
+
+        location = QStandardPaths.writableLocation(QStandardPaths.DesktopLocation)
+        if location:
+            path = Path(location)
+            if path.is_absolute():
+                return path
+    except (ImportError, OSError, RuntimeError):
+        pass
+    return Path.home() / "Desktop"
+
+
 def user_config_dir():
     override = os.environ.get("ROUTERMANAGER_USER_CONFIG_DIR")
     if override:

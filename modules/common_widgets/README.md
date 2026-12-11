@@ -1,5 +1,7 @@
 # 独立版公共组件
 
+- `action_button.ActionButton`: text actions use bundled vector icons for supported symbol prefixes instead of relying on emoji fonts. Dynamic `setText()` replaces or clears the icon. `SweepButton` and dialog button factories share this behavior; theme refresh uses the existing `iconPath` property and scaling uses `UiScaleManager`.
+
 - `header_corners.round_table_headers(root)`：在页面构造或缩放后调用，为水平表头添加仅左上、右上的 5px 缩放圆角。按表头尺寸事件更新，不改列宽、排序、底角或配色，随父控件释放。
 
 - `NavigationButton`：主导航和设置分类共用的按钮，只在绘制时去掉虚线焦点框；保留 Tab/空格键、悬停和选中状态。

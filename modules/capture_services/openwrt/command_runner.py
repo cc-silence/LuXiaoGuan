@@ -88,7 +88,8 @@ class OpenWrtCommandRunner:
         from .capture_live_logs import CaptureLogManager
         self.capture_logs = CaptureLogManager(self)
 
-    def run(self, command_name, command, timeout, cancel_event=None, *, output_limit=None):
+    def run(self, command_name, command, timeout, cancel_event=None, *, output_limit=None,
+            expected_connection=None):
         if timeout <= 0:
             raise ValueError("Remote command timeout must be positive")
         diagnostics = self.radio_diagnostics
@@ -104,18 +105,23 @@ class OpenWrtCommandRunner:
         result = self._wait_command_slot(command_name, timeout, cancel_event)
         if result is None:
             try:
-                from .command_retry_policy import can_retry, channel_closed, connection_identity, legacy_retry
+                from .command_retry_policy import can_retry, channel_closed, connection_identity, legacy_retry, require_connection
                 identity = connection_identity(self.ssh_client)
                 for attempt in range(3):
                     if cancel_event is not None and cancel_event.is_set():
                         result = RemoteCommandResult(command_name, -1, "", "", cancelled=True)
                         break
                     try:
+                        if expected_connection is not None:
+                            require_connection(self.ssh_client, expected_connection)
                         remaining = timeout - (time.monotonic() - started)
                         if remaining <= 0:
                             result = RemoteCommandResult(command_name, -1, "", "", timed_out=True)
                             break
-                        result = self._run(command_name, command, remaining, cancel_event, output_limit=output_limit)
+                        options = {'output_limit': output_limit}
+                        if expected_connection is not None:
+                            options['expected_connection'] = expected_connection
+                        result = self._run(command_name, command, remaining, cancel_event, **options)
                         break
                     except Exception as exc:
                         is_chan_closed = channel_closed(exc)
@@ -179,7 +185,8 @@ class OpenWrtCommandRunner:
                     continue
                 return None
 
-    def _run(self, command_name, command, timeout, cancel_event=None, *, output_limit=None):
+    def _run(self, command_name, command, timeout, cancel_event=None, *, output_limit=None,
+             expected_connection=None):
         """执行短命令，按超时或取消关闭 channel 并返回结构化结果。
 
         参数：command_name 仅用于日志和 UI；command 必须由 command_builder 生成；timeout
@@ -202,8 +209,9 @@ class OpenWrtCommandRunner:
         connected_before = self.ssh_client.connected
         request, input_data = _command_request(command)
         try:
+            options = {} if expected_connection is None else {'expected_connection': expected_connection}
             stdin, stdout, stderr, channel = self.ssh_client.exec_command(
-                request, timeout=timeout, cancel_event=cancel_event
+                request, timeout=timeout, cancel_event=cancel_event, **options
             )
         except Exception as exc:
             exc.ssh_action = command_name

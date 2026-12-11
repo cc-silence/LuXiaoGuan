@@ -14,6 +14,8 @@ from modules.config_manager import ConfigManager
 from modules.dialog_theme import build_current_base_stylesheet, build_base_stylesheet
 from .frameless_dialog import FramelessDialog
 from modules.ui_scale_manager import UiScaleManager
+from shiboken6 import isValid
+from .action_button import ActionButton
 
 
 def _create_dialog_button(text, parent, object_name):
@@ -23,7 +25,7 @@ def _create_dialog_button(text, parent, object_name):
     返回值：QPushButton。
     副作用：只创建控件，不连接业务信号。
     """
-    button = QPushButton(text, parent)
+    button = ActionButton(text, parent)
     button.setObjectName(object_name)
     button.setMinimumHeight(30)
     button.setCursor(Qt.PointingHandCursor)
@@ -83,7 +85,18 @@ def apply_common_dialog_theme(dialog, parent, *, theme_name=None):
     dialog.setStyleSheet(stylesheet)
 
 
-class ConfirmDialog(FramelessDialog):
+class _TransientModalDialog(FramelessDialog):
+    """Release one-shot modal widgets after callers can read their result."""
+
+    def exec(self):
+        try:
+            return super().exec()
+        finally:
+            if isValid(self):
+                self.deleteLater()
+
+
+class ConfirmDialog(_TransientModalDialog):
     """项目统一确认弹窗。
 
     参数：title 是标题；message 是确认正文；parent 是父窗口；remember_option_text 非空时
@@ -156,7 +169,7 @@ class ConfirmDialog(FramelessDialog):
         super().reject()
 
 
-class MessageDialog(FramelessDialog):
+class MessageDialog(_TransientModalDialog):
     """项目统一消息弹窗。
 
     参数：title 是标题；message 是正文；parent 是父窗口；button_text 是按钮文字。

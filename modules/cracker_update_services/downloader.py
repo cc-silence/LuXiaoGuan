@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import sys
 import tempfile
 import time
@@ -84,8 +83,14 @@ def cleanup_stale_partial_download(
     return False
 
 
-def _move_to_destination(src_part: Path, dest: Path):
+def _check_cancelled(cancel_event):
+    if cancel_event is not None and cancel_event.is_set():
+        raise InterruptedError("\u4e0b\u8f7d\u5df2\u53d6\u6d88")
+
+
+def _move_to_destination(src_part: Path, dest: Path, cancel_event=None):
     dest.parent.mkdir(parents=True, exist_ok=True)
+    _check_cancelled(cancel_event)
     try:
         os.replace(src_part, dest)
         return
@@ -97,7 +102,14 @@ def _move_to_destination(src_part: Path, dest: Path):
     )
     os.close(fd)
     try:
-        shutil.copyfile(src_part, temp_dest)
+        with src_part.open("rb") as source, open(temp_dest, "wb") as target:
+            while True:
+                _check_cancelled(cancel_event)
+                chunk = source.read(1024 * 1024)
+                if not chunk:
+                    break
+                target.write(chunk)
+        _check_cancelled(cancel_event)
         os.replace(temp_dest, dest)
         _unlink_quiet(src_part)
     finally:
@@ -180,6 +192,7 @@ def download_release_asset(
                                 last_report = now
                     if progress_cb is not None:
                         progress_cb(downloaded, total)
+                _check_cancelled(cancel_event)
                 os.replace(temp_path, dest)
                 return dest
             except InterruptedError:
@@ -234,7 +247,7 @@ def download_release_asset(
                     if expected_size > 0 and existing_size == expected_size:
                         if progress_cb is not None:
                             progress_cb(existing_size, expected_size)
-                        _move_to_destination(part_path, dest)
+                        _move_to_destination(part_path, dest, cancel_event)
                         _unlink_quiet(meta_path)
                         return dest
                     _unlink_quiet(part_path)
@@ -276,7 +289,7 @@ def download_release_asset(
                 if progress_cb is not None:
                     progress_cb(downloaded, total)
 
-            _move_to_destination(part_path, dest)
+            _move_to_destination(part_path, dest, cancel_event)
             _unlink_quiet(meta_path)
             return dest
         except InterruptedError:

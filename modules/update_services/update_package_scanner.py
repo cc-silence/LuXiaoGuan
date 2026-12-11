@@ -13,7 +13,7 @@ from pathlib import Path
 
 from modules.config_manager import DownloadConfigManager
 from modules.config_services.software_items_manager import SoftwareItemsConfigManager
-from modules.download_services.download_paths import safe_software_dir_name
+from modules.download_services.download_paths import safe_software_dir_name, software_download_directory
 from modules.platform_services.system_architecture import (
     current_system_architecture,
     preferred_download_architecture,
@@ -76,10 +76,18 @@ class UpdatePackageScanner:
         root = self.download_root()
         root.mkdir(parents=True, exist_ok=True)
         messages = []
+        seen_directories = set()
         for node in self.enabled_software_items():
             name = node.get("name", "")
             safe_name, renamed = safe_software_dir_name(name)
-            directory = root / safe_name
+            directory = software_download_directory(self.download_manager, name, root=root)
+            if directory in seen_directories:
+                continue
+            seen_directories.add(directory)
+            if directory == root:
+                name = "下载目录"
+                safe_name = root.name
+                renamed = False
             if directory.exists():
                 messages.append({"status": "exists", "name": name, "directory": directory, "renamed": renamed, "safe_name": safe_name})
             else:
@@ -99,7 +107,7 @@ class UpdatePackageScanner:
         for node in self.enabled_software_items():
             name = node.get("name", "")
             safe_name, renamed = safe_software_dir_name(name)
-            directory = root / safe_name
+            directory = software_download_directory(self.download_manager, name, root=root)
             if self._has_incomplete_aria2_download(directory):
                 self.skipped_incomplete_downloads.append({
                     "name": name,

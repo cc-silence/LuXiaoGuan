@@ -4,8 +4,10 @@ from .github_releases import (
     GitHubRelease,
     ReleaseAsset,
     fetch_github_releases,
+    filter_releases_by_platform,
     format_release_history,
     parse_releases_payload,
+    release_platform,
     select_default_asset,
 )
 from .registry import CRACKER_APPS, CrackerAppSpec, get_cracker_app, user_desktop_dir
@@ -20,12 +22,14 @@ __all__ = [
     "cracker_download_cache_dir",
     "download_release_asset",
     "fetch_github_releases",
+    "filter_releases_by_platform",
     "format_release_history",
     "get_cracker_app",
     "is_tag_notified",
     "load_notified_tags",
     "mark_tags_notified",
     "parse_releases_payload",
+    "release_platform",
     "select_default_asset",
     "user_desktop_dir",
 ]

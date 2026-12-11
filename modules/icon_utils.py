@@ -43,6 +43,15 @@ _SMALL_ICON_PATHS = {
 _SMALL_ICON_PATHS["cil-chevron-top.png"] = '<path d="m5 15 7-7 7 7"/>'
 _SMALL_ICON_PATHS["cil-chevron-bottom.png"] = '<path d="m5 9 7 7 7-7"/>'
 _SMALL_ICON_PATHS["icon_settings.png"] = _SMALL_ICON_PATHS["cil-settings.png"]
+_SMALL_ICON_PATHS.update({
+    "cil-data-transfer-up.png": '<path d="M12 21V7m-5 5 5-5 5 5M4 3h16"/>',
+    "cil-chart.png": '<path d="M4 3v18h17M8 17v-5m5 5V7m5 10V4"/>',
+    "cil-trash.png": '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
+    "cil-media-stop.png": '<rect x="5" y="5" width="14" height="14" rx="1"/>',
+    "cil-hourglass.png": '<path d="M5 3h14M5 21h14M7 3v4l10 10v4M17 3v4L7 17v4"/>',
+    "cil-bolt.png": '<path d="m13 2-9 12h7l-1 8 10-13h-8Z"/>',
+    "cil-help.png": '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 5m0 3h.01"/>',
+})
 
 
 class _VectorIconEngine(QIconEngine):
@@ -84,7 +93,7 @@ def _small_vector_icon(resource_path, color):
     if paths is None or not (resource_path.startswith(":/icons/images/icons/") or Path(resource_path) == builtin_file):
         return None
     image = QImage(resource_path)
-    if image.isNull() or max(image.width(), image.height()) > 32:
+    if not image.isNull() and max(image.width(), image.height()) > 32:
         return None
     stroke = (color or QColor("#ffffff")).name()
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
