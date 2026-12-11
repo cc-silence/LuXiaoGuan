@@ -97,8 +97,9 @@ class CrackerAppCard(QFrame):
         UiScaleManager.for_widget(self).bind_layout(layout, margins=(14, 14, 14, 14), spacing=8)
 
         title_row = QHBoxLayout()
-        title_row.addWidget(create_settings_section_title(spec.display_name, self))
-        self.platform_label = create_hint_label("\u7cfb\u7edf\u7248\u672c\uff1a", self)
+        self.title_label = create_settings_section_title(spec.display_name, self)
+        title_row.addWidget(self.title_label)
+        self.platform_label = create_hint_label("\u7cfb\u7edf\u7248\u672c\uff1a", self, word_wrap=False)
         self.platform_label.setVisible(False)
         title_row.addWidget(self.platform_label)
         self.platform_combo = CommonComboBox(self)
@@ -256,8 +257,10 @@ class CrackerAppCard(QFrame):
                 "QComboBox QAbstractItemView { background-color: #1f242c; color: #e5e7eb; "
                 "selection-background-color: #15803d; selection-color: #ffffff; }"
             )
+        combo_style += "QComboBox { min-height: 0px; padding-top: 0px; padding-bottom: 0px; }"
         if self.platform_combo.styleSheet() != combo_style:
             self.platform_combo.setStyleSheet(combo_style)
+        self.platform_combo.setFixedHeight(self.title_label.sizeHint().height())
 
     def showEvent(self, event):
         self._apply_theme_styles()
