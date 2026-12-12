@@ -6,6 +6,7 @@ import importlib.metadata
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,7 @@ from scripts.app_update_release import file_sha256
 from scripts import linux_release_layout as layout
 from modules.platform_services.terminal_library import validate_linux_library
 from modules.app_update_services.manifest import version_key
+from scripts.release_metadata import metadata_path
 
 
 def application_version(root):
@@ -169,7 +171,7 @@ def build_candidate():
         report.update(layout.make_zip(package,archive,version))
         report.update(status='candidate-built-desktop-acceptance-pending',archive=str(archive),
                       sha256=file_sha256(archive),frozen_smoke_checks=['ssh-dependencies','six-pages-and-settings'],
-                      build_identity_sha256=inputs)
+                      build_identity_sha256=inputs,native_validated=True,native_updater_enabled=True)
         return report
     except BaseException as exc:
         report.update(status='failed',error=type(exc).__name__+': '+str(exc));raise
@@ -186,6 +188,48 @@ def build_candidate():
         except (OSError,ValueError) as cleanup_error:
             report['cleanup_pending']=type(cleanup_error).__name__+': '+str(cleanup_error)
         record.write_text(json.dumps(report,indent=2,ensure_ascii=True)+'\n',encoding='utf-8')
+        if report['status']=='candidate-built-desktop-acceptance-pending':
+            descriptor=dict(schema=1,product='RouterManager',platform='linux-x64',version=version,
+                            archive=archive.name,size=archive.stat().st_size,sha256=report['sha256'],
+                            native_validated=True,desktop_validated=False,
+                            verification='Native updater regressions, package integrity and frozen offscreen startup passed; desktop acceptance is owned by the user')
+            for suffix,value in (('.release.json',descriptor),('.report.json',report)):
+                destination=metadata_path(archive,suffix)
+                destination.parent.mkdir(parents=True,exist_ok=True)
+                destination.write_text(json.dumps(value,indent=2,ensure_ascii=True)+'\n',encoding='utf-8')
+
+
+def deliver(report, destination_root):
+    """Copy only this successful build and its exact metadata to the delivery checkout."""
+    if report.get('native_validated') is not True:
+        raise ValueError('Only a successful native build can be delivered')
+    archive=Path(report['archive'])
+    if archive.is_symlink() or file_sha256(archive)!=report['sha256']:
+        raise ValueError('Archive changed before delivery')
+    destination_root=Path(destination_root).resolve(strict=True)
+    pairs=[(archive,destination_root/'dist'/archive.name)]
+    pairs.extend((metadata_path(archive,suffix),destination_root/metadata_path(archive,suffix).relative_to(ROOT))
+                 for suffix in ('.release.json','.report.json'))
+    for source,destination in pairs:
+        if source.is_symlink() or any(p.is_symlink() for p in (destination,*destination.parents)):
+            raise ValueError('Linked release delivery path')
+        destination.parent.mkdir(parents=True,exist_ok=True)
+        if destination.exists():
+            if file_sha256(source)!=file_sha256(destination):
+                raise FileExistsError('Conflicting release delivery: '+str(destination))
+            continue
+        temporary=destination.with_name(destination.name+'.part')
+        created=False
+        try:
+            with temporary.open('xb') as output,source.open('rb') as input_file:
+                created=True
+                shutil.copyfileobj(input_file,output,1024*1024)
+            if file_sha256(source)!=file_sha256(temporary):
+                raise ValueError('Release delivery checksum mismatch')
+            temporary.replace(destination)
+        finally:
+            if created:temporary.unlink(missing_ok=True)
+    return str(pairs[0][1])
 
 
 def main(argv=None):
@@ -193,8 +237,11 @@ def main(argv=None):
     action=parser.add_mutually_exclusive_group(required=True)
     action.add_argument('--plan',action='store_true',help='Read-only candidate profile')
     action.add_argument('--build',action='store_true',help='Native build; no publication or installation')
+    parser.add_argument('--delivery-root',type=Path,help='Copy this build and metadata to another checkout')
     args=parser.parse_args(argv)
+    if args.delivery_root and not args.build:parser.error('--delivery-root requires --build')
     value=plan() if args.plan else build_candidate()
+    if args.delivery_root:value['delivered_archive']=deliver(value,args.delivery_root)
     print(json.dumps(value,indent=2,ensure_ascii=True))
     return 0
 

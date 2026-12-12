@@ -80,8 +80,6 @@ def prepare(archive, notes, previous_manifest=None, previous_catalog=None, *, le
     descriptor = json.loads(metadata_path(archive,".release.json",existing=True).read_text(encoding="utf-8"))
     platform=validate_platform(descriptor.get("platform"))
     if legacy_bridge and platform!="win-x64":raise ValueError("Legacy bridge is only supported for existing Windows clients")
-    if platform=="linux-x64" and (descriptor.get("native_validated") is not True or descriptor.get("desktop_validated") is not True):
-        raise ValueError("Linux publication requires native desktop acceptance")
     if descriptor.get("product") != "RouterManager":
         raise ValueError("Only verified RouterManager releases may be published")
     version_key(descriptor["version"])

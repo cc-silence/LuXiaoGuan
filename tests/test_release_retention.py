@@ -143,6 +143,16 @@ class PlatformRetentionTests(unittest.TestCase):
         called = [call.kwargs["expected_platform"] for call in self.verify_mock.call_args_list[:4]]
         self.assertEqual(called, expected)
 
+    def test_linux_archive_filename_platform_suffix_is_parsed(self):
+        archive = (
+            "files/linux-x64/" + "a" * 64 +
+            "/LuXiaoGuan_v1.3.2_alpha_linux-x64_20261212_014011.zip"
+        )
+        identity = storage.archive_identity(archive)
+        self.assertIsNotNone(identity)
+        self.assertEqual(identity[0], "linux-x64")
+        self.assertEqual(identity[1][1], 1)
+
     def test_missing_current_archive_blocks_all_deletion(self):
         self.api.rows.pop(next(iter(self.current.values())))
         with self.assertRaises(ValueError):

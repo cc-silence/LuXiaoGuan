@@ -63,13 +63,7 @@ def main(argv=None) -> int:
         f"rsync -a --delete {excludes} {shlex.quote(wsl_src)}/ {wsl_dst}/\n"
         f"cd {wsl_dst}\n"
         f"PY=$(awk -F '\"' '$2 == \"executable\" {{print $4; exit}}' build/debian12/python-runtime/current.json)\n"
-        f"\"$PY\" scripts/build_linux_release.py --build\n"
-        f"latest=$(find build/debian12/releases -maxdepth 2 -type f -name '*_linux-x64_*.zip' -printf '%T@ %p\\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2-)\n"
-        f"if [ -n \"$latest\" ]; then\n"
-        f"  mkdir -p {shlex.quote(wsl_src)}/dist\n"
-        f"  cp -f \"$latest\" {shlex.quote(wsl_src)}/dist/\n"
-        f"  echo \"COPIED_BACK: $(basename \"$latest\")\"\n"
-        f"fi\n"
+        f"\"$PY\" scripts/build_linux_release.py --build --delivery-root {shlex.quote(wsl_src)}\n"
     )
 
     started = time.monotonic()
@@ -77,7 +71,7 @@ def main(argv=None) -> int:
     # PowerShell/Windows text pipes may translate LF to CRLF. Bash receives
     # the build script through stdin, so send bytes to preserve Unix endings.
     proc = subprocess.run(["wsl.exe", "-d", args.distro, "--exec", "bash", "-s"],
-                          input=script.encode("utf-8"))
+                          input=script.encode("utf-8"),timeout=3600)
     elapsed = time.monotonic() - started
     if proc.returncode != 0:
         print(f"[RouterManager WSL Fast Build] Failed (exit {proc.returncode}) after {elapsed:.1f}s", file=sys.stderr)

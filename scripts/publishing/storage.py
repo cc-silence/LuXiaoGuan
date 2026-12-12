@@ -20,7 +20,14 @@ class StorageQuotaError(ValueError):
 LIMIT = 1_000_000_000
 _CHANNELS = {**{key: "app" for key in APPLICATION_CHANNELS},
              "channel/openwrt-common.json": "common", "channel/openwrt-capture.json": "capture"}
-_ARCHIVE = re.compile(r"files/(?:(win-x64|linux-x64)/)?([a-f0-9]{64})/(?:LuXiaoGuan|RouterManager)_v(.+)_[0-9]{8}_[0-9]{6}\.zip")
+_ARCHIVE = re.compile(
+    r"files/(?:(?P<dir_platform>win-x64|linux-x64)/)?"
+    r"(?P<sha>[a-f0-9]{64})/"
+    r"(?:LuXiaoGuan|RouterManager)_v"
+    r"(?P<version>[0-9A-Za-z._-]+?)"
+    r"(?:_(?P<file_platform>win-x64|linux-x64))?"
+    r"_[0-9]{8}_[0-9]{6}\.zip"
+)
 
 
 def publication_lock(function):
@@ -54,9 +61,16 @@ def archive_identity(key):
     match = _ARCHIVE.fullmatch(key)
     if match:
         try:
-            version = version_key(match[3])
-            release_channel(match[3])
-            return (match[1] or "win-x64", version)
+            groups = match.groupdict()
+            dir_platform = groups["dir_platform"]
+            file_platform = groups["file_platform"]
+            if dir_platform and file_platform and dir_platform != file_platform:
+                return None
+            platform = dir_platform or file_platform or "win-x64"
+            version_text = groups["version"]
+            version = version_key(version_text)
+            release_channel(version_text)
+            return (platform, version)
         except ValueError:
             pass
     return None
