@@ -6,7 +6,7 @@ from pathlib import Path
 from .bundle_specs import COMMON_ROOTS, CAPTURE_ROOTS, bundle_spec
 from .hcx_bundle import HCX_LIBRARIES
 
-from .common_bundle_repository import CommonBundleRepository, BundleCoverageUnavailable
+from .common_bundle_repository import CommonBundleRepository, BundleCoverageUnavailable, BundleResourcesUnavailable
 from .signal_package_feed import default_cache_dir, parse_installed
 from .package_manager import compare_opkg_versions
 from .candidate_policy import CandidatePlanRejected
@@ -154,6 +154,9 @@ def _install_downloaded(manager, wanted, device, cache_dir, sftp_available, canc
         from .bundle_archive_cleanup import cleanup_repository_archive
         cleanup_repository_archive(repository, cancel, tell)
         return True
+    except BundleResourcesUnavailable:
+        tell("本地离线包登记存在，但未找到对应资源目录；跳过此离线包，继续选择安装来源。", "warning")
+        return False
     except BundleCoverageUnavailable as exc:
         tell("本机已下载的离线包范围不满足当前需求，本次跳过旧包，继续选择安装来源：" + str(exc), "warning")
         return False

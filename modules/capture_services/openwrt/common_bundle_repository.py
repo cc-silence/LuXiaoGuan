@@ -13,6 +13,10 @@ _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9+_.-]*")
 _SAFE_PACKAGE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.+~\-]*\.(ipk|apk)")
 
 
+class BundleResourcesUnavailable(ValueError):
+    """A verified receipt has no locally resolvable resource directory."""
+
+
 def bundle_root(kind="common"):
     """\u72ec\u7acb\u8d44\u6e90\u653e\u5728\u8f6f\u4ef6\u76ee\u5f55\uff0c\u53ef\u968f\u8f6f\u4ef6\u4e00\u8d77\u62f7\u8d1d\u79bb\u7ebf\u4f7f\u7528\u3002"""
     from modules.config_manager import BASE_DIR
@@ -128,9 +132,9 @@ class CommonBundleRepository:
         raw = receipt.read_bytes()
         payload = verify_bundle_manifest(raw, kind=self.kind, **({"public_key": self.public_key} if self.public_key else {}))
         from .bundle_layout import version_path
-        content_root = version_path(self.root, payload["sha256"], self.kind, payload=payload)
+        content_root = version_path(self.root, payload["sha256"], self.kind, payload=payload, strict=True)
         if content_root is None:
-            raise ValueError("\u672c\u5730\u79bb\u7ebf\u8d44\u6e90\u7f3a\u5931\uff0c\u8bf7\u91cd\u65b0\u4e0b\u8f7d\u3002")
+            raise BundleResourcesUnavailable("\u672c\u5730\u79bb\u7ebf\u8d44\u6e90\u7f3a\u5931\uff0c\u8bf7\u91cd\u65b0\u4e0b\u8f7d\u3002")
         path = safe_path(content_root, "catalog.json")
         if not path.is_file() or path.stat().st_size != payload["catalog_size"]:
             raise ValueError("\u79bb\u7ebf\u5305\u9002\u914d\u6e05\u5355\u7f3a\u5931\uff0c\u8bf7\u91cd\u65b0\u4e0b\u8f7d\u3002")

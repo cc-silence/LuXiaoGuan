@@ -6,6 +6,7 @@ or full object SHA-256 verification. Legacy directories remain readable.
 from datetime import datetime
 import json
 import re
+import stat
 from .common_bundle_repository import safe_path
 from .common_bundle_manifest import sha256_file
 
@@ -14,7 +15,7 @@ _LABEL = re.compile(r"[0-9]{8}-[0-9]{2,4}")
 _MAX_VERSIONS = 4096
 
 
-def revision_id(directory, kind):
+def revision_id(directory, kind, *, strict=False):
     """Identify managed legacy/short folders without interpreting arbitrary paths."""
     if _SHA.fullmatch(directory.name):
         return directory.name
@@ -23,25 +24,42 @@ def revision_id(directory, kind):
     try:
         marker = safe_path(directory, "revision.json")
         if not marker.is_file() or marker.stat().st_size > 512:
+            if strict:
+                raise ValueError("Invalid local bundle revision marker")
             return None
         value = json.loads(marker.read_text(encoding="utf-8"))
         if (isinstance(value, dict) and value.get("schema") == 1 and value.get("kind") == kind
                 and isinstance(value.get("sha256"), str) and _SHA.fullmatch(value["sha256"])):
             return value["sha256"]
+        if strict:
+            raise ValueError("Invalid local bundle revision identity")
     except (OSError, ValueError):
+        if strict:
+            raise
         pass
     return None
 
 
-def version_path(root, sha256, kind="common", *, payload=None):
+def version_path(root, sha256, kind="common", *, payload=None, strict=False):
     """Resolve by complete identity; a date alone never selects a version."""
     if not _SHA.fullmatch(sha256):
         raise ValueError("Invalid bundle identity")
     legacy = safe_path(root, "versions/" + sha256)
-    candidates = [legacy] if legacy.is_dir() else []
+    def is_directory(path):
+        if not strict:
+            return path.is_dir()
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            return False
+        if not stat.S_ISDIR(mode):
+            raise ValueError("Local bundle location must be a directory without links")
+        return True
+    candidates = [legacy] if is_directory(legacy) else []
     versions = safe_path(root, "versions")
-    if not versions.is_dir():
+    if not is_directory(versions):
         return candidates[0] if candidates else None
+    discovery_errors = []
     for count, entry in enumerate(versions.iterdir(), 1):
         if count > _MAX_VERSIONS:
             raise ValueError("Too many local bundle directories")
@@ -49,12 +67,18 @@ def version_path(root, sha256, kind="common", *, payload=None):
             continue
         try:
             directory = safe_path(root, "versions/" + entry.name)
-            identity = revision_id(directory, kind)
-        except (OSError, ValueError):
+            if strict:
+                is_directory(directory)
+            identity = revision_id(directory, kind, strict=strict)
+        except (OSError, ValueError) as exc:
+            if strict:
+                discovery_errors.append(exc)
             continue
         if identity == sha256:
             candidates.append(directory)
     candidates.sort(key=lambda p: (p.name != sha256, p.name))
+    if strict and not candidates and discovery_errors:
+        raise discovery_errors[0]
     if payload is not None and len(candidates) > 1:
         # An incomplete old copy must not hide an already prepared resource.
         # Only duplicate locations need this additional catalog check.
