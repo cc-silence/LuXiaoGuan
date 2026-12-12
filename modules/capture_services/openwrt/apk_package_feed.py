@@ -1,14 +1,9 @@
-"""PC 侧 apk（OpenWrt 25.12+）源解析与离线包缓存；不依赖 Qt，可单测。
+"""Bounded PC-side APK sources, exact package lookup and verified downloads.
 
-apk 的 JSON 索引只提供「包名 → 版本」，既没有依赖也没有哈希；依赖只存在于二进制
-``packages.adb`` 里。为避免自行解析该二进制格式，离线安装走两阶段：
-
-1. PC 下载官方 ``packages.adb`` 并上传到路由器临时目录；
-2. 路由器用 ``apk --simulate`` 在本地仓库上算出依赖闭包（只读、不联网）；
-3. PC 按闭包清单下载 ``.apk``（sha256 对照官方 ``sha256sums``）；
-4. 传回路由器同一目录，用 ``apk add --repositories-file`` 从本地安装。
-
-本模块只负责 PC 侧：索引来源、文件名规则、sha256 表、下载与校验，以及模拟计划解析。
+Native APK computes dependencies using the uploaded official packages.adb files.
+The PC reads the same bytes with the shared metadata reader to locate exact
+binary names, including ABI suffixes. JSON remains for legacy metadata callers.
+Package bytes must match official SHA256 records before transfer or installation.
 """
 
 from __future__ import annotations
@@ -24,7 +19,7 @@ from .firmware_profile import release_kind, canonical_release, package_directory
 from .package_cache import prepare_cache_directory, checked_cache_target
 
 _MIRRORS = ("https://downloads.openwrt.org", "https://archive.openwrt.org")
-# 与 opkg 侧保持一致的架构级源；目标级 packages 目前不需要（依赖都在架构源）。
+# Architecture feeds and the optional target feed share one source definition.
 _ARCH_FEEDS = ("base", "packages", "luci")
 
 _MAX_INDEX_BYTES = 8 * 1024 * 1024
@@ -77,40 +72,46 @@ def normalize_apk_profile(version, package_arch, package_manager):
     return ApkProfile(release, arch)
 
 
-def index_sources(profile, feeds=_ARCH_FEEDS):
-    """按 feed 与镜像展开 apk 索引地址；返回 (feed, base_url, index_url)，主源在前。"""
+def _repository_sources(profile, target="", feeds=_ARCH_FEEDS):
+    """Use identical repository roots for native planning and PC downloads."""
     if not feeds or any(feed not in _ARCH_FEEDS for feed in feeds):
         raise ValueError("软件源类别无效。")
     sources = []
-    for feed in feeds:
-        for mirror in _MIRRORS:
-            for path in package_directory(profile.release, profile.package_arch, feed):
-                base = f"{mirror}/{path}/"
-                sources.append((feed, base, base + "index.json"))
-    return sources
-
-
-def adb_sources(profile, target=""):
-    """需要上传到路由器的 packages.adb 来源；返回 (feed, base_url, adb_url)，主源在前。
-
-    target 为空时只列架构级三源；设备 target 不安全时拒绝。
-    """
-    sources = []
     if target:
         parts = str(target).split("/")
-        if not all(part and part != ".." and _SAFE_SEGMENT.fullmatch(part) for part in parts):
+        if len(parts) != 2 or not all(part != ".." and _SAFE_SEGMENT.fullmatch(part) for part in parts):
             raise ValueError("设备 target 含不安全字符，已拒绝。")
         for mirror in _MIRRORS:
             for path in repository_paths(profile.release):
                 if not path.startswith("releases/packages-"):
                     base = f"{mirror}/{path}/targets/{target}/packages/"
-                    sources.append(("target", base, base + "packages.adb"))
-    for feed in _ARCH_FEEDS:
+                    sources.append(("target", base))
+    for feed in feeds:
         for mirror in _MIRRORS:
             for path in package_directory(profile.release, profile.package_arch, feed):
                 base = f"{mirror}/{path}/"
-                sources.append((feed, base, base + "packages.adb"))
+                sources.append((feed, base))
     return sources
+
+
+def index_sources(profile, feeds=_ARCH_FEEDS):
+    """Return the legacy architecture JSON indexes for metadata-only callers."""
+    return [(feed, base, base + "index.json")
+            for feed, base in _repository_sources(profile, feeds=feeds)]
+
+
+def adb_sources(profile, target=""):
+    """Return native indexes; an empty target preserves architecture-only callers."""
+    return [(feed, base, base + "packages.adb")
+            for feed, base in _repository_sources(profile, target)]
+
+
+class ApkIndexes(dict):
+    """Native index bytes together with each successfully downloaded repository."""
+
+    def __init__(self):
+        super().__init__()
+        self.base_urls = {}
 
 
 def download_adb_files(fetch, profile, target="", cancel_event=None, *, feeds=None):
@@ -120,22 +121,23 @@ def download_adb_files(fetch, profile, target="", cancel_event=None, *, feeds=No
     """
     order = []
     grouped = {}
-    for feed_name, _base, url in adb_sources(profile, target):
+    for feed_name, base, url in adb_sources(profile, target):
         if feeds is not None and feed_name not in feeds:
             continue
         if feed_name not in grouped:
             grouped[feed_name] = []
             order.append(feed_name)
-        grouped[feed_name].append(url)
-    result = {}
+        grouped[feed_name].append((base, url))
+    result = ApkIndexes()
     errors = []
     for feed_name in order:
         _check_cancel(cancel_event)
-        for url in grouped[feed_name]:
+        for base, url in grouped[feed_name]:
             _check_cancel(cancel_event)
             try:
                 result[feed_name] = fetch(url, timeout=60, cancel_event=cancel_event,
                                           limit=_MAX_INDEX_BYTES)
+                result.base_urls[feed_name] = base
                 break
             except RuntimeError as exc:
                 _check_cancel(cancel_event)
@@ -143,6 +145,29 @@ def download_adb_files(fetch, profile, target="", cancel_event=None, *, feeds=No
     if len(result) != len(order):
         raise RuntimeError("下载 apk 索引 packages.adb 失败：" + "；".join(errors) + "。")
     return result
+
+
+def packages_from_adb(indexes, names, cancel_event=None, *, versions=None):
+    """Locate exact binary package names in the same bytes used by native APK.
+
+    JSON indexes use logical names (libuv), which can differ from installable
+    binary names (libuv1). Retain only the bounded native plan, not a full cache.
+    """
+    from .apk_metadata import read_apk_index
+    wanted = set(names)
+    if len(wanted) > 64:
+        raise ValueError("APK \u5b89\u88c5\u8ba1\u5212\u8d85\u51fa\u67e5\u8be2\u4e0a\u9650\u3002")
+    packages = {}
+    for feed_name, raw in indexes.items():
+        _check_cancel(cancel_event)
+        base = indexes.base_urls[feed_name]
+        for row in read_apk_index(raw, names=wanted, cancel_event=cancel_event):
+            _check_cancel(cancel_event)
+            if (row["name"] in wanted and (versions is None
+                    or row["version"] == versions.get(row["name"]))):
+                package_filename(row["name"], row["version"])
+                packages.setdefault(row["name"], ApkPackage(row["name"], row["version"], base, feed_name))
+    return packages
 
 
 def package_filename(name, version):
@@ -219,13 +244,57 @@ def merge_index(fetch, profile, cancel_event=None, *, feeds=_ARCH_FEEDS, require
 
 
 def fetch_sha256sums(fetch, profile, cancel_event=None):
-    """下载架构级 sha256sums；返回「文件名 → sha256」。
-
-    官方格式为 ``<sha256> *<feed>/<文件名>``，这里只保留文件名为键。
-    """
-    last_error = None
+    """Keep the legacy architecture-only filename-to-hash API."""
     urls = (f"{mirror}/{path.rstrip('/')}/sha256sums" for mirror in _MIRRORS
             for path in package_directory(profile.release, profile.package_arch, ""))
+    return _fetch_sha256_table(fetch, urls, cancel_event, scoped=False)
+
+
+def fetch_package_sha256sums(fetch, packages, cancel_event=None):
+    """Fetch scoped hashes from the repositories that supplied the native plan.
+
+    A branch may fall back to a shared package tree for one feed only. Keep
+    each successful root, and never mix target packages with kmods or images.
+    """
+    roots = {}
+    for package in packages:
+        _check_cancel(cancel_event)
+        if package.feed == "kmods":
+            match = re.fullmatch(
+                r"(https://(?:downloads|archive)\.openwrt\.org/releases/"
+                r"[0-9]{2}\.[0-9]{2}\.[0-9]+/targets/[A-Za-z0-9_][A-Za-z0-9_.\-]*/"
+                r"[A-Za-z0-9_][A-Za-z0-9_.\-]*/)(kmods/[0-9]+\.[0-9]+\.[0-9]+-"
+                r"[1-9][0-9]*-[a-f0-9]{32}/)", package.base_url)
+            if match is None or package.name != "kmod-tun":
+                raise ValueError("Invalid exact TUN kernel repository")
+            root, prefix = match.groups()
+        else:
+            if package.feed not in ("target", *_ARCH_FEEDS):
+                raise ValueError("Invalid APK repository category: " + package.feed)
+            prefix = ("packages" if package.feed == "target" else package.feed) + "/"
+            if not package.base_url.endswith(prefix):
+                raise ValueError("Invalid APK repository directory")
+            root = package.base_url.removesuffix(prefix)
+        roots.setdefault(root, {})[prefix + package.filename] = (package.feed, package.filename)
+    result = {}
+    for root, package_paths in roots.items():
+        # A mirror retry keeps the exact selected repository path and release.
+        urls = [root + "sha256sums"]
+        for mirror in _MIRRORS:
+            if root.startswith(mirror + "/"):
+                urls.extend(other + root[len(mirror):] + "sha256sums"
+                            for other in _MIRRORS if other != mirror)
+                break
+        table = _fetch_sha256_table(fetch, urls, cancel_event, scoped=True, package_paths=package_paths)
+        for key, digest in table.items():
+            if key in result and result[key] != digest:
+                raise RuntimeError("\u5b98\u65b9\u54c8\u5e0c\u8868\u5305\u542b\u51b2\u7a81\u8bb0\u5f55\uff1a" + key[1])
+            result[key] = digest
+    return result
+
+
+def _fetch_sha256_table(fetch, urls, cancel_event, *, scoped, target=False, wanted=None, package_paths=None):
+    last_error = None
     for url in urls:
         _check_cancel(cancel_event)
         try:
@@ -239,9 +308,26 @@ def fetch_sha256sums(fetch, profile, cancel_event=None):
             parts = line.split(None, 1)
             if len(parts) != 2 or not _SHA256.fullmatch(parts[0]):
                 continue
-            name = parts[1].strip().lstrip("*").rsplit("/", 1)[-1]
+            path = parts[1].strip().lstrip("*")
+            name = path.rsplit("/", 1)[-1]
             if is_safe_apk_filename(name):
-                result[name] = parts[0].lower()
+                key = name
+                if scoped and package_paths is not None:
+                    key = package_paths.get(path)
+                    if key is None:
+                        continue
+                elif scoped:
+                    pieces = path.split("/")
+                    allowed = ("packages",) if target else _ARCH_FEEDS
+                    if len(pieces) != 2 or pieces[0] not in allowed:
+                        continue
+                    key = ("target" if target else pieces[0], name)
+                    if wanted is not None and key not in wanted:
+                        continue
+                digest = parts[0].lower()
+                if scoped and key in result and result[key] != digest:
+                    raise RuntimeError("\u5b98\u65b9\u54c8\u5e0c\u8868\u5305\u542b\u51b2\u7a81\u8bb0\u5f55\uff1a" + name)
+                result[key] = digest
         if not result:
             last_error = RuntimeError("sha256sums 为空或格式无效。")
             continue
@@ -282,7 +368,7 @@ def download_apk_packages(packages, sha_map, cache_dir, fetch=fetch_bytes,
     for position, package in enumerate(packages, start=1):
         _check_cancel(cancel_event)
         filename = package.filename
-        sha256 = str(sha_map.get(filename, "")).lower()
+        sha256 = str(sha_map.get((package.feed, filename), sha_map.get(filename, ""))).lower()
         if not _SHA256.fullmatch(sha256):
             raise RuntimeError(f"官方哈希表缺少 {filename}，拒绝下载。")
         target = checked_cache_target(root, root / filename)

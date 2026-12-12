@@ -1,5 +1,13 @@
 # 抓包验收矩阵
 
+## 2026-12-12 opkg optional provider follow-up
+
+UPnP virtual dependencies now consider all explicitly declared providers and reuse
+installed/planned providers with version/conflict protection and candidate rollback.
+338 focused offline checks passed, including common/capture local install guards.
+No capture execution or UI changes. Windows, Debian 12 and router acceptance pending.
+See [new feedback evidence](other-dependencies-opkg-followup-20261212.md).
+
 ## 2026-12-12 Local snapshot callback lifetime (CAP-16 follow-up)
 
 Offline passed: login and dependency pages drop queued scroll restoration when
@@ -20,6 +28,22 @@ reports through the completed feedback interface instead of aborting constructio
 Three new tests cover Linux rejection, Windows read failure and both memory-only
 policies; 26 combined credential/lifetime checks passed locally. Native acceptance
 remains pending; local-only change with no router protocol modifications.
+
+## 2026-12-11 Optional APK dependency source consistency
+
+Status: offline passed; Windows and Debian 12 actual-machine/router acceptance
+pending. The online PC-assisted installer now locates exact binary package names
+in the same native ADB indexes used by the router plan, including target packages
+and ABI names such as libuv1. Selected repository paths also determine scoped
+SHA256 tables. Signed local common/capture installation, group selection and
+CAP-08 capture execution remain unchanged; their relevant offline installation
+guards were included in 257 passing focused tests after follow-up. Seven original
+APK files passed download/hash checks; the exact TUN package hash also matched
+the pinned official record. Missing TUN now has an exact stable-official kernel
+repository path; absent optional LuCI plugins report the exact current release
+and package in the final error. Their availability is not fabricated. Native
+index refresh timeouts limit the final live-flow verification.
+See [scope, evidence and pending acceptance](other-dependencies-validation-20261211.md).
 
 ## 2026-12-10 Local desktop icons and output folders
 

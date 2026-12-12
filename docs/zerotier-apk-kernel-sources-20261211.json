@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "checked_date": "2026-12-11",
+  "scope": "Read-only exact official APK kmod-tun source, ABI-directory and dependency-operator review for the other-tools ZeroTier dependency path.",
+  "environment": {
+    "release": "25.12.6",
+    "distribution": "OpenWrt",
+    "target": "mediatek/filogic",
+    "package_architecture": "aarch64_cortex-a53",
+    "package_manager": "apk"
+  },
+  "sources": [
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/packages.adb",
+      "size": 14418,
+      "sha256": "16ec279947a2b2edfa04af69bc89b871620f6f31a3cb4fb3db1157f50aa40bb2",
+      "finding": "Native target repository kernel record has the exact kernel package version below; kmod-tun is absent from this target packages repository."
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/sha256sums",
+      "size": 261240,
+      "sha256": "5bbb3d08b757a96067ecb8a9ec5c235fc2699dbcbf2a33da1d36dfeec47b3b88",
+      "finding": "Publishes exact kmods/6.12.112-1-f0a7348f9cb959e1bf4d0447669b031e/packages.adb and kmod-tun package paths. No directory guessing or scan was used."
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/kmods/6.12.112-1-f0a7348f9cb959e1bf4d0447669b031e/packages.adb",
+      "size": 149982,
+      "sha256": "54503e75532158632692349b7072c8d381ef892253c5cc9778a5d5f88f969ce5",
+      "finding": "Actually downloaded, SHA256 matched the target root published checksum, and decoded using existing apk_metadata.read_apk_index. Exact kmod-tun row is recorded below."
+    },
+    {
+      "url": "https://raw.githubusercontent.com/openwrt/openwrt/v25.12.6/include/kernel.mk",
+      "size": 9886,
+      "sha256": "ea731990b05a42cf46addd1022da804b0e437068db9ff2c29250e3378c467b64",
+      "finding": "Line 216: EXTRA_DEPENDS:=kernel (=$(LINUX_VERSION)~$(LINUX_VERMAGIC)-r$(LINUX_RELEASE)); line 217 defines kmod version separately. Exact kernel dependency must not be replaced with a simple uname comparison."
+    },
+    {
+      "url": "https://raw.githubusercontent.com/openwrt/openwrt/v25.12.6/include/feeds.mk",
+      "size": 2383,
+      "sha256": "159d9ac343d638487432874228a9ee3754289cd3850ec61e0867f607537332db",
+      "finding": "Line 55: APK kernel feed URL is %U/targets/%S/kmods/$(LINUX_VERSION)-$(LINUX_RELEASE)-$(LINUX_VERMAGIC)/packages.adb. This establishes the mapping from installed APK kernel package version to feed path."
+    },
+    {
+      "url": "https://raw.githubusercontent.com/openwrt/openwrt/v25.12.6/package/kernel/linux/Makefile",
+      "size": 2097,
+      "sha256": "1863b4e4bff85d5dad50f1805ec14cdd3cd510caa8a0d8ae8e8b965129f239d2",
+      "finding": "Lines 56 and 68 define kernel package VERSION and staged kernel.version as $(LINUX_VERSION)~$(LINUX_VERMAGIC)-r$(LINUX_RELEASE)."
+    },
+    {
+      "url": "https://raw.githubusercontent.com/alpinelinux/apk-tools/b5a31c0d865342ad80be10d68f1bb3d3ad9b0866/src/apk_version.h",
+      "size": 904,
+      "sha256": "29f210e15bec5f3b91a9326f3a4d4e9fe8c507366529efdb837873a13a2336a0",
+      "finding": "APK_VERSION_EQUAL is 1. This does not imply ADB match zero is unconstrained: the schema code defines omission semantics."
+    },
+    {
+      "url": "https://raw.githubusercontent.com/alpinelinux/apk-tools/b5a31c0d865342ad80be10d68f1bb3d3ad9b0866/src/apk_adb.c",
+      "size": 16325,
+      "sha256": "fb20c884fd2331ab31a6edc67ebaaa168793ce5d2802a7c2d603d8230ca12026",
+      "finding": "Line 336 defaults absent/zero MATCH to APK_VERSION_EQUAL. Lines 365-368 write VERSION for constrained dependencies but omit MATCH when the operator is equal. A nonempty VERSION and MATCH=0 therefore means exact equality."
+    }
+  ],
+  "native_target_kernel_record": {
+    "name": "kernel",
+    "version": "6.12.112~f0a7348f9cb959e1bf4d0447669b031e-r1",
+    "architecture": "aarch64_cortex-a53",
+    "filename": "kernel-6.12.112~f0a7348f9cb959e1bf4d0447669b031e-r1.apk",
+    "file_size": 4711,
+    "depends": [
+      {
+        "name": "libc",
+        "version": "",
+        "match": 0
+      }
+    ],
+    "provides": [
+      {
+        "name": "kernel-any",
+        "version": "",
+        "match": 0
+      }
+    ]
+  },
+  "native_kmod_tun_record": {
+    "name": "kmod-tun",
+    "version": "6.12.112-r1",
+    "architecture": "aarch64_cortex-a53",
+    "filename": "kmod-tun-6.12.112-r1.apk",
+    "file_size": 25862,
+    "depends": [
+      {
+        "name": "kernel",
+        "version": "6.12.112~f0a7348f9cb959e1bf4d0447669b031e-r1",
+        "match": 0
+      }
+    ],
+    "provides": [
+      {
+        "name": "kmod-tun-any",
+        "version": "",
+        "match": 0
+      }
+    ],
+    "install_if": []
+  },
+  "kernel_directory_mapping": {
+    "input_installed_kernel_version": "6.12.112~f0a7348f9cb959e1bf4d0447669b031e-r1",
+    "linux_version": "6.12.112",
+    "linux_release": "1",
+    "linux_vermagic": "f0a7348f9cb959e1bf4d0447669b031e",
+    "directory": "6.12.112-1-f0a7348f9cb959e1bf4d0447669b031e",
+    "formula": "<linux-version>-<linux-release>-<linux-vermagic>",
+    "identity_source": "Installed device APK database kernel P/V record, checked against uname -r; never substitute a kernel identity from a different firmware or only from the official target repository."
+  },
+  "published_kmod_package_checksum": {
+    "path": "kmods/6.12.112-1-f0a7348f9cb959e1bf4d0447669b031e/kmod-tun-6.12.112-r1.apk",
+    "sha256": "be4bb73b8157c1f9cc4683ec0a09935465728ac618bae2e49528b7add45ae551",
+    "evidence": "Entry read from exact target root sha256sums; this task did not download the package bytes."
+  },
+  "dependency_operator_rule": {
+    "actual_adb_match": 0,
+    "version_nonempty": true,
+    "meaning": "exact equality",
+    "acceptable_exact_match_values": [
+      0,
+      1
+    ],
+    "reject": "Other comparison operators, missing kernel version, multiple kernel requirements, or other unexpected dependency rows must not be treated as this exact kernel match."
+  },
+  "recommended_installation_guards": [
+    "Restrict this path to stable official OpenWrt devices, preserving existing candidate/third-party rejection policy.",
+    "Read installed kernel name/version once from the actual APK database. Require exactly one well-formed kernel record; reject duplicate or incomplete data.",
+    "Compare running uname -r with the linux-version segment of installed kernel. Do not infer the vermagic hash from /proc/version or use an official target kernel record to overwrite device identity.",
+    "Map the complete installed APK kernel identity to the exact kmods directory with the pinned source formula, then validate kmod-tun name, exact architecture and sole exact kernel requirement before adding that index to the native plan.",
+    "Select the full published checksum path kmods/<exact-abi>/<filename>; basename-only matching could mix different kernels.",
+    "Native APK must still verify signatures and refuse changed installed components. No force dependency, kernel replacement or driver installation is authorized by this review."
+  ],
+  "limits": [
+    "uname -r proves only the running linux-version, not the running build vermagic hash. Full installed APK kernel identity plus uname consistency is the same identity-policy boundary used by the existing stable-official opkg path; it is not cryptographic proof that a running kernel was never replaced outside the package manager.",
+    "This is pinned official metadata/source verification only. No router installation, module load, ZeroTier start or actual Windows/Debian 12 execution was performed.",
+    "No inference is made that every other OpenWrt release/target combination publishes this kmod-tun path. Each installation must derive and validate its own exact installed kernel identity."
+  ],
+  "network_failure": {
+    "url": "https://api.github.com/repos/alpinelinux/apk-tools/git/trees/b5a31c0d865342ad80be10d68f1bb3d3ad9b0866?recursive=1",
+    "result": "TLS handshake timeout after 25 seconds; not retried. Required operator source was found through the successfully read pinned src/meson.build inventory and then read directly."
+  },
+  "result": "official_exact_source_contract_verified",
+  "code_modified": false,
+  "router_contacted": false
+}

@@ -30,6 +30,7 @@ def install_packages(manager, checked, device, cache_dir, sftp_available, cancel
 def _install_packages(manager, checked, device, cache_dir, sftp_available, cancel, tell, uploader=None, *, allow_local_bundle=True):
     from .common_bundle_installer import install_from_local
     from .installation_sources import install_with_sources, report_verified
+    from .optional_package_availability import run_optional_online
     runner = manager.command_runner
     ssh = getattr(runner, 'ssh_client', None)
     connection = getattr(ssh, '_client', None)
@@ -82,7 +83,9 @@ def _install_packages(manager, checked, device, cache_dir, sftp_available, cance
                         continue
             source = install_with_sources(
                 (lambda: install_from_local(manager,batch,device,cache_dir,sftp_available,cancel,tell,uploader)) if allow_local_bundle else None,
-                lambda: manager._install_online(batch,cancel,tell,**({'device': device} if str(getattr(device, 'distribution', '')).strip().casefold() == 'kwrt' else {})),
+                lambda: run_optional_online(
+                    lambda: manager._install_online(batch,cancel,tell,**({'device': device} if str(getattr(device, 'distribution', '')).strip().casefold() == 'kwrt' else {})),
+                    batch, device),
                 lambda: manager._install_offline(batch,device,cache_dir,sftp_available,cancel,tell,uploader), tell)
             if source not in sources:
                 sources.append(source)
@@ -97,8 +100,15 @@ def _install_packages(manager, checked, device, cache_dir, sftp_available, cance
             any(item.key==key and installation_satisfied(item) for item in result)
             for key in owners[name])]
     if failures:
-        error = SignalError('partial_install', '\u5df2\u7ee7\u7eed\u5904\u7406\u5176\u4ed6\u9879\u76ee\uff1b\u4ee5\u4e0b\u4f9d\u8d56\u4ecd\u672a\u5b89\u88c5\u6210\u529f\uff1a'
-                            + '\u3001'.join(name for name,_ in failures))
+        from .optional_package_availability import OptionalWebPackageUnavailable
+        summary = ('\u5df2\u7ee7\u7eed\u5904\u7406\u5176\u4ed6\u9879\u76ee\uff1b\u4ee5\u4e0b\u4f9d\u8d56\u4ecd\u672a\u5b89\u88c5\u6210\u529f\uff1a'
+                   + '\u3001'.join(name for name, _ in failures))
+        unavailable = tuple(dict.fromkeys(str(exc) for _, exc in failures
+                                           if isinstance(exc, OptionalWebPackageUnavailable)))
+        if unavailable:
+            # Put the actionable reason first, including single-item requests.
+            summary = '\n'.join(unavailable) + '\n' + summary
+        error = SignalError('partial_install', summary)
         from modules.log_services import sanitized_text
         from modules.display_privacy import Masker
         detail = '\n\n'.join(name+'\n'+(getattr(exc,'package_diagnostic','') or str(exc))[-4096:]

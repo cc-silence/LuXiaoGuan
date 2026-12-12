@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "checked_date": "2026-12-11",
+  "scope": "Read-only source contract review for exact OpenWrt v25.12.6 APK indexes; no parser changes and no router connection.",
+  "openwrt_release": "25.12.6",
+  "apk_tools": {
+    "version": "3.0.5",
+    "openwrt_package_release": 3,
+    "source_commit": "b5a31c0d865342ad80be10d68f1bb3d3ad9b0866",
+    "source_git_url": "https://gitlab.alpinelinux.org/alpine/apk-tools.git",
+    "openwrt_source_mirror_hash": "bdb70571302d4baeafd4558522a49ce4c834c2acb51b954a19a3eea7f20b01b7"
+  },
+  "sources": [
+    {
+      "url": "https://raw.githubusercontent.com/openwrt/openwrt/v25.12.6/package/system/apk/Makefile",
+      "size": 2257,
+      "sha256": "4a65d78e548028f58f16b82f540599d51cbe70133b1fe3e05aec78809e60f31d",
+      "finding": "Pins APK 3.0.5-r3 to the exact source commit above. Build sets -Dzstd=disabled."
+    },
+    {
+      "url": "https://raw.githubusercontent.com/openwrt/openwrt/v25.12.6/include/package-pack.mk",
+      "size": 23593,
+      "sha256": "5aa1d250eca44dc47c650a005b24a09077c5fdd9f61389fccfe9fba206fc525f",
+      "finding": "Lines 303/308 define ABI-suffixed binary filenames: $(1)$(ABIV_$(1))-$(VERSION).apk. Lines 592-595 pass the same ABI-suffixed name and exact version to apk mkpkg. FormatProvides documents unversioned logical names separately."
+    },
+    {
+      "url": "https://raw.githubusercontent.com/alpinelinux/apk-tools/b5a31c0d865342ad80be10d68f1bb3d3ad9b0866/src/apk_adb.h",
+      "size": 2788,
+      "sha256": "ae40194d5e46d3b80efb8dabdb63dcaf6495f75515547e03058a24356c80dd06",
+      "finding": "Index root packages field is 2; package and dependency field numbers match the existing bounded reader."
+    },
+    {
+      "url": "https://raw.githubusercontent.com/alpinelinux/apk-tools/b5a31c0d865342ad80be10d68f1bb3d3ad9b0866/src/adb.h",
+      "size": 11221,
+      "sha256": "1cc1acc1335ff024d6f31bf34e04bf0597d802443d424cb7e97964f6948f7c5a",
+      "finding": "Little-endian typed 32-bit references, type mask 0xf0000000 and value mask 0x0fffffff; supported primitive/object/array type values match the reader. File header is ADB. + schema indx, followed by ADB block. Block type is top 2 bits and raw size the low 30 bits."
+    },
+    {
+      "url": "https://raw.githubusercontent.com/alpinelinux/apk-tools/b5a31c0d865342ad80be10d68f1bb3d3ad9b0866/src/adb.c",
+      "size": 36880,
+      "sha256": "7c13eacafeaedd68b9f6a65028cea8d3be2d00d8207e9d9e120b1088c95cfd8b",
+      "finding": "adb_r_int, adb_r_blob and object decoding use the same integer/blob/object encoding classes; header root follows the compatibility/version/reserved fields."
+    },
+    {
+      "url": "https://raw.githubusercontent.com/alpinelinux/apk-tools/b5a31c0d865342ad80be10d68f1bb3d3ad9b0866/src/adb_comp.c",
+      "size": 3917,
+      "sha256": "645a9c8bc2d9ce7ba76a515a0b7d11f9b201da851fc81646cc91a157985f2dbf",
+      "finding": "ADBd selects deflate; ADBc carries a two-byte compression spec. The existing reader supports raw ADB, ADBd, and ADBc deflate algorithm 1, while rejecting other compression algorithms."
+    },
+    {
+      "url": "https://raw.githubusercontent.com/alpinelinux/apk-tools/b5a31c0d865342ad80be10d68f1bb3d3ad9b0866/src/app_mkpkg.c",
+      "size": 17535,
+      "sha256": "44663d624f91596c2cd2d7592ff5f90b42963b7c3804bbaa17ce346764f9683c",
+      "finding": "Package creation requires package name and version fields and writes those exact fields into the package info object. Explicit OpenWrt output paths establish the filename contract."
+    }
+  ],
+  "field_comparison": {
+    "index_packages": {
+      "upstream_constant": "ADBI_NDX_PACKAGES",
+      "number": 2,
+      "local_expression": "root[2]",
+      "result": "matches"
+    },
+    "name": {
+      "upstream_constant": "ADBI_PI_NAME",
+      "number": 1,
+      "local_expression": "field(1)",
+      "result": "matches"
+    },
+    "version": {
+      "upstream_constant": "ADBI_PI_VERSION",
+      "number": 2,
+      "local_expression": "field(2)",
+      "result": "matches"
+    },
+    "architecture": {
+      "upstream_constant": "ADBI_PI_ARCH",
+      "number": 5,
+      "local_expression": "field(5)",
+      "result": "matches"
+    },
+    "size": {
+      "upstream_constant": "ADBI_PI_FILE_SIZE",
+      "number": 13,
+      "local_expression": "field(13)",
+      "result": "matches_file_size_not_installed_size"
+    },
+    "depends": {
+      "upstream_constant": "ADBI_PI_DEPENDS",
+      "number": 15,
+      "local_expression": "field(15)",
+      "result": "matches"
+    },
+    "provides": {
+      "upstream_constant": "ADBI_PI_PROVIDES",
+      "number": 16,
+      "local_expression": "field(16)",
+      "result": "matches"
+    },
+    "install_if": {
+      "upstream_constant": "ADBI_PI_INSTALL_IF",
+      "number": 18,
+      "local_expression": "field(18)",
+      "result": "matches"
+    },
+    "dependency": {
+      "upstream_constants": {
+        "ADBI_DEP_NAME": 1,
+        "ADBI_DEP_VERSION": 2,
+        "ADBI_DEP_MATCH": 3
+      },
+      "result": "matches"
+    }
+  },
+  "binary_name_contract": {
+    "conclusion": "Use the native package info NAME and VERSION from the same packages.adb used by the router. Do not infer binary package names from simplified JSON logical names, ABI digits or provides aliases.",
+    "filename": "<binary-package-name>-<exact-version>.apk",
+    "native_dependency_solver": "The router APK still selects providers and computes dependencies; reading ADB is only a metadata lookup for that already selected plan.",
+    "libuv_example": "Logical libuv can be provided by ABI-suffixed binary libuv1; OpenWrt package-pack.mk explicitly permits and documents this distinction."
+  },
+  "security_and_limits": [
+    "The Python reader is not a signature verifier. SHA256 checks for each downloaded package and native APK signature verification remain required.",
+    "Unsupported compression or metadata schema is rejected; do not generalize this review to every future apk-tools version.",
+    "The existing size output is compressed package file size (field 13), not installed size (field 12). This review does not authorize changing existing native installed-space accounting.",
+    "No installed packages, firewall providers, kernel modules or router settings were changed."
+  ],
+  "validation_level": "pinned_official_source_read_and_field_comparison",
+  "not_verified": [
+    "Router installation/runtime",
+    "Windows actual runtime",
+    "Debian 12 actual runtime",
+    "All other OpenWrt exact releases or target combinations"
+  ]
+}

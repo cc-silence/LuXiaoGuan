@@ -41,6 +41,14 @@ def resolve_packages(index, wanted, installed, version_check=None, *, allowed_ke
     seen = set(installed)
     versions = getattr(installed, 'versions', {})
     comparison_cache = {}
+    # Retain every explicit virtual provider; the index alias keeps only the first.
+    providers = {}
+    for package in index.values():
+        for alias in getattr(package, 'provides', ()):
+            alias_match = _REQUIREMENT.fullmatch(alias.strip())
+            if alias_match is not None:
+                bucket = providers.setdefault(alias_match[1], {})
+                bucket.setdefault(package.name, package)
 
     def satisfies(actual, operator, expected):
         if not operator:
@@ -59,16 +67,32 @@ def resolve_packages(index, wanted, installed, version_check=None, *, allowed_ke
             if match is None:
                 raise ValueError('无法识别依赖条件，未执行安装：' + expression)
             options.append(match.groups())
+        candidates = []
+        for name, operator, expected in options:
+            choices = {}
+            if index.get(name) is not None:
+                choices[index[name].name] = index[name]
+            direct = index.get(name)
+            if (not operator or direct is None or direct.name == name
+                    or name in getattr(direct, 'provides', ())):
+                choices.update(providers.get(name, {}))
+            candidates.extend((name, operator, expected, package) for package in choices.values())
+        # Reuse a concrete installed/planned provider before considering new ones.
         for name, operator, expected in options:
             if name in installed and satisfies(versions.get(name,''), operator, expected):
                 return
-            provider = index.get(name)
-            if provider is not None and provider.name in installed:
+        for name, operator, expected, provider in candidates:
+            if provider.name in installed:
                 if (not operator or name in getattr(provider, "provides", ())):
                     if satisfies(versions.get(provider.name, ""), operator, expected):
                         return
-        for name, operator, expected in options:
-            package = index.get(name)
+            elif (provider.name in seen
+                    and (not operator or provider.name == name
+                         or name in getattr(provider, 'provides', ()))
+                    and satisfies(provider.version, operator, expected)):
+                return
+        last_failure = None
+        for name, operator, expected, package in candidates:
             if package is None or name in installed or package.name in installed:
                 continue
             # OpenWrt opkg compares the real provider version, but only for
@@ -97,9 +121,10 @@ def resolve_packages(index, wanted, installed, version_check=None, *, allowed_ke
                 for dependency in package.depends:
                     visit(dependency, chain + (canonical,))
                 verify_conflicts(package,index,seen,versions,satisfies if version_check is not None else None,installed=installed)
-            except ValueError:
-                if len(options) == 1:
+            except ValueError as exc:
+                if len(candidates) == 1:
                     raise
+                last_failure = exc
                 del ordered[checkpoint:]
                 seen.clear()
                 seen.update(previous_seen)
@@ -107,6 +132,8 @@ def resolve_packages(index, wanted, installed, version_check=None, *, allowed_ke
             seen.add(canonical)
             ordered.append(package)
             return
+        if last_failure is not None:
+            raise last_failure
         if all(name not in index and name not in installed for name,_,_ in options):
             raise UnavailablePackage(expression)
         raise UnsatisfiedDependency(expression)

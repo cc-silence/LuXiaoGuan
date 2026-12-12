@@ -92,7 +92,7 @@ class NativeAlreadyInstalledTests(unittest.TestCase):
         stage=Mock(side_effect=lambda name,*_:"OK: 10 MiB in 20 packages" if name=="apk_simulate_plan" else "")
         cleanup=Mock(return_value="")
         installer=ApkOfflineInstaller(stage,uploader=Mock(),cleanup_execute=cleanup)
-        with TemporaryDirectory() as folder,patch.object(feed,"download_adb_files",return_value={"base":b"index"}),patch.object(feed,"merge_index") as merge:
+        with TemporaryDirectory() as folder,patch.object(feed,"download_adb_files",return_value={"base":b"index"}),patch.object(feed,"packages_from_adb") as merge:
             self.assertEqual(installer.install(("tmux",),device,folder,Event()),[])
         merge.assert_not_called()
         self.assertFalse(any(c.args[0]=="apk_install" for c in stage.call_args_list))

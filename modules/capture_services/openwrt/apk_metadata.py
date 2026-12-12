@@ -75,16 +75,30 @@ class AdbReader:
         return result
 
 
-def read_apk_index(raw):
+def _check_cancel(cancel_event):
+    if cancel_event is not None and cancel_event.is_set():
+        raise RuntimeError("\u0041\u0050\u004b\u0020\u7d22\u5f15\u8bfb\u53d6\u5df2\u53d6\u6d88\u3002")
+
+
+def read_apk_index(raw, *, names=None, cancel_event=None):
     """\u8bfb\u53d6\u5305\u7248\u672c\u3001\u67b6\u6784\u3001\u5927\u5c0f\u548c\u4f9d\u8d56\uff0c\u4e0d\u64cd\u4f5c\u8def\u7531\u5668\u3002"""
+    _check_cancel(cancel_event)
+    selected = None if names is None else frozenset(names)
     reader = AdbReader(raw)
     root = reader.object(int.from_bytes(reader.take(4, 4), "little"))
+    entries = reader.object(root[2])
+    if len(entries) <= 1:
+        raise ValueError("Empty APK index")
     rows = []
-    for item in reader.object(root[2])[1:]:
+    for item in entries[1:]:
+        _check_cancel(cancel_event)
         fields = reader.object(item)
         def field(index):
             return fields[index] if index < len(fields) else 0
-        name, version = reader.text(field(1)), reader.text(field(2))
+        name = reader.text(field(1))
+        if selected is not None and name not in selected:
+            continue
+        version = reader.text(field(2))
         rows.append(dict(name=name, version=version,
                          architecture=reader.text(field(5)),
                          size=reader.integer(field(13)),
@@ -92,6 +106,5 @@ def read_apk_index(raw):
                          depends=reader.dependencies(field(15)),
                          provides=reader.dependencies(field(16)),
                          install_if=reader.dependencies(field(18))))
-    if not rows:
-        raise ValueError("Empty APK index")
+    _check_cancel(cancel_event)
     return rows

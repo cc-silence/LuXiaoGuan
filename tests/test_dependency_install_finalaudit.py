@@ -190,7 +190,7 @@ class FinalWorkflowTests(unittest.TestCase):
                 installer=ApkOfflineInstaller(stage,uploader=uploader,cleanup_execute=cleanup)
                 with self.assertRaises(SignalError) as caught:
                     if route=="computer":
-                        with patch.object(feed,"download_adb_files",return_value={"base":b"index"}),patch.object(feed,"merge_index",return_value={p.name:p for p in packages}),patch.object(feed,"fetch_sha256sums",return_value={}),patch.object(feed,"download_apk_packages",return_value=[root/p.filename for p in packages]):
+                        with patch.object(feed,"download_adb_files",return_value={"base":b"index"}),patch.object(feed,"packages_from_adb",return_value={p.name:p for p in packages}),patch.object(feed,"fetch_package_sha256sums",return_value={}),patch.object(feed,"download_apk_packages",return_value=[root/p.filename for p in packages]):
                             installer.install(("one",),device,root,cancel)
                     else:
                         index=root/"index.adb"

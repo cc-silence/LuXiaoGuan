@@ -1,0 +1,131 @@
+{
+  "checked_date": "2026-12-12",
+  "log_sha256": "d0fb09289de9e16f4a6ab0bdb33d12c6be341dd03edbfe874c096f133d4e51a8",
+  "app_version": "1.3.2_alpha",
+  "device": {
+    "model": "Xiaomi Mi Router 3G",
+    "board_name": "xiaomi,mi-router-3g",
+    "version": "24.10.0",
+    "revision": "r28427-6df0e3d02a",
+    "target": "ramips/mt7621",
+    "architecture": "mips",
+    "package_architecture": "mipsel_24kc",
+    "package_manager": "opkg",
+    "kernel_version": "6.6.73",
+    "memory_mb": 242,
+    "free_memory_mb": 151,
+    "free_storage_mb": 87,
+    "sftp_available": true,
+    "distribution": "OpenWrt",
+    "radios": [
+      {
+        "name": "radio0",
+        "driver": "mt7603e",
+        "channel": 11,
+        "free": false,
+        "monitor_supported": true,
+        "interface_count": 2,
+        "bands": [
+          "2.4G"
+        ]
+      },
+      {
+        "name": "radio1",
+        "driver": "mt76x2e",
+        "channel": 0,
+        "free": true,
+        "monitor_supported": true,
+        "interface_count": 0,
+        "bands": [
+          "5G"
+        ]
+      }
+    ]
+  },
+  "diagnostics": {
+    "diagnostics/diagnostic-002.log": "luci-app-upnp\nrouter_online_skipped\n已配置代理，改由电脑通过代理从官方源下载并传包安装。\n\ncomputer_download\n当前软件源或依赖包未提供此软件包：ip6tables。未获取到安装包，尚未执行安装；需要与当前固件配套的软件源或安装包。",
+    "diagnostics/diagnostic-003.log": "luci-app-dnscrypt-proxy\nrouter_online_skipped\n已配置代理，改由电脑通过代理从官方源下载并传包安装。\n\ncomputer_download\n当前软件源未提供此插件：luci-app-dnscrypt-proxy。未获取到安装包，尚未执行安装；需要与当前固件配套的软件源或安装包。",
+    "diagnostics/diagnostic-004.log": "luci-app-zerotier\nrouter_online_skipped\n已配置代理，改由电脑通过代理从官方源下载并传包安装。\n\ncomputer_download\n当前软件源未提供此插件：luci-app-zerotier。未获取到安装包，尚未执行安装；需要与当前固件配套的软件源或安装包。"
+  },
+  "source_review": [
+    {
+      "url": "https://downloads.openwrt.org/releases/24.10.0/packages/mipsel_24kc/base/Packages",
+      "size": 341540,
+      "sha256": "8afc1feac456015bddd041b713bbb8d9295961cebce29befc68bad0468fc1f5d",
+      "matches": []
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/24.10.0/packages/mipsel_24kc/packages/Packages",
+      "size": 2467607,
+      "sha256": "2e7d1178c80c284b84ab382717d11cd3c37125df204c10ea2ef443a4c3426365",
+      "matches": [
+        "Package: miniupnpd-iptables\nVersion: 2.3.9-r1\nDepends: libc, libcap-ng, libmnl0, libuuid1, ip6tables, libip6tc2, iptables, libip4tc2, libnetfilter-conntrack3\nProvides: miniupnpd\nLicense: BSD-3-Clause\nSection: net\nURL: https://miniupnp.tuxfamily.org/\nCPE-ID: cpe:/a:miniupnp_project:miniupnpd\nArchitecture: mipsel_24kc\nInstalled-Size: 225280\nFilename: miniupnpd-iptables_2.3.9-r1_mipsel_24kc.ipk\nSize: 77515\nSHA256sum: acf4a8a5997f7966422da0fe5cb00f87bcf1e2d79cccfc763f727ceb40b7207f\nDescription:  Lightweight UPnP IGD & PCP/NAT-PMP daemon (iptables)",
+        "Package: miniupnpd-nftables\nVersion: 2.3.9-r1\nDepends: libc, libcap-ng, libmnl0, libuuid1, libnftnl11\nConflicts: miniupnpd-iptables\nProvides: miniupnpd\nLicense: BSD-3-Clause\nSection: net\nURL: https://miniupnp.tuxfamily.org/\nCPE-ID: cpe:/a:miniupnp_project:miniupnpd\nArchitecture: mipsel_24kc\nInstalled-Size: 225280\nFilename: miniupnpd-nftables_2.3.9-r1_mipsel_24kc.ipk\nSize: 79374\nSHA256sum: 6b620627a8774f78fc89fc7097f3bb09d9979354b3bec08eb9421e8fd1b53ae6\nDescription:  Lightweight UPnP IGD & PCP/NAT-PMP daemon (nftables)"
+      ]
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/24.10.0/packages/mipsel_24kc/luci/Packages",
+      "error": "[SSL: RECORD_LAYER_FAILURE] record layer failure (_ssl.c:2650)"
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/24.10.0/targets/ramips/mt7621/packages/Packages",
+      "size": 41916,
+      "sha256": "7924615970b214224863867c8504a922bc1cb9024e1744a7d230177b2e35bd67",
+      "matches": [
+        "Package: ip6tables-nft\nVersion: 1.8.10-r1\nDepends: libc, kmod-ip6tables, xtables-nft\nProvides: ip6tables\nAlternatives: 300:/usr/sbin/ip6tables:/usr/sbin/xtables-nft-multi, 300:/usr/sbin/ip6tables-restore:/usr/sbin/xtables-nft-multi, 300:/usr/sbin/ip6tables-save:/usr/sbin/xtables-nft-multi\nLicense: GPL-2.0\nSection: net\nURL: https://netfilter.org/\nCPE-ID: cpe:/a:netfilter:iptables\nArchitecture: mipsel_24kc\nInstalled-Size: 10240\nFilename: ip6tables-nft_1.8.10-r1_mipsel_24kc.ipk\nSize: 1081\nSHA256sum: bd74b27f507944cf9a2788558913a694821cd0d2569f8f04099d62998bd74bfd\nDescription:  Extra ip6tables nftables nft binaries.\n ip6tables-nft\n ip6tables-nft-restore\n ip6tables-nft-save\n ip6tables-translate\n ip6tables-restore-translate",
+        "Package: ip6tables-zz-legacy\nVersion: 1.8.10-r1\nDepends: libc, kmod-ip6tables, xtables-legacy\nProvides: ip6tables, ip6tables-legacy\nAlternatives: 200:/usr/sbin/ip6tables:/usr/sbin/xtables-legacy-multi, 200:/usr/sbin/ip6tables-restore:/usr/sbin/xtables-legacy-multi, 200:/usr/sbin/ip6tables-save:/usr/sbin/xtables-legacy-multi\nLicense: GPL-2.0\nSection: net\nURL: https://netfilter.org/\nCPE-ID: cpe:/a:netfilter:iptables\nArchitecture: mipsel_24kc\nInstalled-Size: 10240\nFilename: ip6tables-zz-legacy_1.8.10-r1_mipsel_24kc.ipk\nSize: 1043\nSHA256sum: df6956d678c39cc724580ba1812095d1caaba2e89fb84f81eb77ade4f30676d9\nDescription:  IPv6 firewall administration tool"
+      ]
+    }
+  ],
+  "upstream_review": [
+    {
+      "url": "https://raw.githubusercontent.com/openwrt/packages/openwrt-24.10/net/miniupnpd/Makefile",
+      "size": 3189,
+      "sha256": "280e7e3dcf037ecd8fe32d6fc5b51a8530564657cbf47b336b8852853db9c978",
+      "content": "#\n# Copyright (C) 2006-2014 OpenWrt.org\n#\n# This is free software, licensed under the GNU General Public License v2.\n# See /LICENSE for more information.\n#\n\ninclude $(TOPDIR)/rules.mk\n\nPKG_NAME:=miniupnpd\nPKG_VERSION:=2.3.9\nPKG_RELEASE:=1\n\nPKG_SOURCE_URL:=https://github.com/miniupnp/miniupnp/releases/download/miniupnpd_$(subst .,_,$(PKG_VERSION))\nPKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz\nPKG_HASH:=66cb3c3d697ab2bb3a61d3c48628166d6ba328d7c2dbeb95898fdf2a3202af7b\n\nPKG_MAINTAINER:=\nPKG_LICENSE:=BSD-3-Clause\nPKG_LICENSE_FILES:=LICENSE\nPKG_CPE_ID:=cpe:/a:miniupnp_project:miniupnpd\n\nPKG_INSTALL:=1\nPKG_BUILD_PARALLEL:=1\n\ninclude $(INCLUDE_DIR)/package.mk\ninclude $(INCLUDE_DIR)/version.mk\n\ndefine Package/miniupnpd/Default\n  SECTION:=net\n  CATEGORY:=Network\n  DEPENDS:= \\\n\t+libcap-ng \\\n\t+libmnl \\\n\t+libuuid\n  PROVIDES:=miniupnpd\n  TITLE:=Lightweight UPnP IGD & PCP/NAT-PMP daemon\n  SUBMENU:=Firewall\n  URL:=https://miniupnp.tuxfamily.org/\nendef\n\ndefine Package/miniupnpd-iptables\n  $(call Package/miniupnpd/Default)\n  DEPENDS+= \\\n\t+IPV6:ip6tables \\\n\t+IPV6:libip6tc \\\n\t+iptables \\\n\t+libip4tc \\\n\t+libnetfilter-conntrack\n  TITLE+= (iptables)\n  VARIANT:=iptables\nendef\n\ndefine Package/miniupnpd-nftables\n  $(call Package/miniupnpd/Default)\n  DEPENDS+= \\\n\t+libnftnl\n  TITLE+= (nftables)\n  VARIANT:=nftables\n  DEFAULT_VARIANT:=1\n  CONFLICTS:=miniupnpd-iptables\nendef\n\ndefine Package/miniupnpd/conffiles/Default\n/etc/config/upnpd\nendef\n\nPackage/miniupnpd-iptables/conffiles = $(Package/miniupnpd/conffiles/Default)\nPackage/miniupnpd-nftables/conffiles = $(Package/miniupnpd/conffiles/Default)\n\ndefine Build/Prepare\n\t$(call Build/Prepare/Default)\n\techo \"$(VERSION_NUMBER)\" | tr '() ' '_' >$(PKG_BUILD_DIR)/os.openwrt\nendef\n\nCONFIGURE_ARGS = \\\n\t--disable-fork \\\n\t--disable-pppconn \\\n\t--firewall=$(BUILD_VARIANT) \\\n\t--igd2 \\\n\t$(if $(CONFIG_IPV6),--ipv6) \\\n\t--leasefile \\\n\t--portinuse \\\n\t--regex \\\n\t--vendorcfg\n\nTARGET_CFLAGS += $(FPIC)\nTARGET_LDFLAGS += -Wl,--gc-sections,--as-needed\n\nifeq ($(BUILD_VARIANT),iptables)\nifeq ($(filter $(ARCH),mips mipsel),)\n\tTARGET_CFLAGS += -flto\nendif\nendif\n\ndefine Package/miniupnpd/install/Default\n\t$(INSTALL_DIR) $(1)/usr/sbin\n\t$(INSTALL_DIR) $(1)/etc/init.d\n\t$(INSTALL_DIR) $(1)/etc/config\n\t$(INSTALL_DIR) $(1)/etc/hotplug.d/iface\n\t$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/miniupnpd $(1)/usr/sbin/miniupnpd\n\t$(INSTALL_BIN) ./files/miniupnpd.init $(1)/etc/init.d/miniupnpd\n\t$(INSTALL_CONF) ./files/upnpd.config $(1)/etc/config/upnpd\n\t$(INSTALL_DATA) ./files/miniupnpd.hotplug $(1)/etc/hotplug.d/iface/50-miniupnpd\nendef\n\ndefine Package/miniupnpd-iptables/install\n\t$(call Package/miniupnpd/install/Default,$1)\n\t$(INSTALL_DIR) $(1)/etc/uci-defaults\n\t$(INSTALL_DIR) $(1)/usr/share/miniupnpd\n\t$(INSTALL_BIN) ./files/miniupnpd.defaults.iptables $(1)/etc/uci-defaults/99-miniupnpd\n\t$(INSTALL_DATA) ./files/firewall3.include $(1)/usr/share/miniupnpd/firewall.include\nendef\n\ndefine Package/miniupnpd-nftables/install\n\t$(call Package/miniupnpd/install/Default,$1)\n\t$(INSTALL_DIR) $(1)/usr/share/nftables.d\n\t$(CP) ./files/nftables.d/* $(1)/usr/share/nftables.d/\nendef\n\n$(eval $(call BuildPackage,miniupnpd-iptables))\n$(eval $(call BuildPackage,miniupnpd-nftables))\n"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/openwrt/openwrt/v24.10.0/package/system/opkg/Makefile",
+      "size": 2609,
+      "sha256": "5ed471d4e57084731b568be4e6e30efb9d02590ba6087e96bce6a82ebc7d705f",
+      "content": "# SPDX-License-Identifier: GPL-2.0-or-later\n#\n# Copyright (C) 2006-2021 OpenWrt.org\n#\n\ninclude $(TOPDIR)/rules.mk\ninclude $(INCLUDE_DIR)/kernel.mk\n\nPKG_NAME:=opkg\nPKG_RELEASE:=1\nPKG_FLAGS:=essential\n\nPKG_SOURCE_PROTO:=git\nPKG_SOURCE_URL=$(PROJECT_GIT)/project/opkg-lede.git\nPKG_SOURCE_DATE:=2024-10-16\nPKG_SOURCE_VERSION:=38eccbb1fd694d4798ac1baf88f9ba83d1eac616\nPKG_MIRROR_HASH:=de58ff1c99c14789f9ba8946623c8c1e58d022e7e2a659d6f97c6fde54f2c4f4\n\nPKG_LICENSE:=GPL-2.0\nPKG_LICENSE_FILES:=COPYING\n\nPKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>\n\n# Extend depends from version.mk\nPKG_CONFIG_DEPENDS += \\\n\tCONFIG_SIGNATURE_CHECK \\\n\tCONFIG_TARGET_INIT_PATH\n\nHOST_BUILD_DEPENDS:=libubox/host\n\nPKG_BUILD_FLAGS:=gc-sections\n\ninclude $(INCLUDE_DIR)/package.mk\ninclude $(INCLUDE_DIR)/host-build.mk\ninclude $(INCLUDE_DIR)/cmake.mk\n\ndefine Package/opkg\n  SECTION:=base\n  CATEGORY:=Base system\n  TITLE:=opkg package manager\n  DEPENDS:=+uclient-fetch +libpthread +libubox\n  DEFAULT:=y if !USE_APK\n  URL:=$(PKG_SOURCE_URL)\n  MENU:=1\nendef\n\ndefine Package/opkg/description\n  Lightweight package management system\n  opkg is the opkg Package Management System, for handling\n  installation and removal of packages on a system. It can\n  recursively follow dependencies and download all packages\n  necessary to install a particular package.\n\n  opkg knows how to install both .ipk and .deb packages.\nendef\n\ndefine Package/opkg/conffiles\n/etc/opkg.conf\n/etc/opkg/keys/\n/etc/opkg/customfeeds.conf\nendef\n\nEXTRA_CFLAGS += $(TARGET_CPPFLAGS)\n\nCMAKE_OPTIONS += \\\n\t-DBUILD_TESTS=OFF \\\n\t-DHOST_CPU=$(PKGARCH) \\\n\t-DPATH_SPEC=\"$(TARGET_INIT_PATH)\" \\\n\t-DVERSION=\"$(PKG_SOURCE_VERSION) ($(PKG_SOURCE_DATE))\"\n\nCMAKE_HOST_OPTIONS += \\\n\t-DSTATIC_UBOX=ON \\\n\t-DBUILD_TESTS=OFF \\\n\t-DHOST_CPU=$(PKGARCH) \\\n\t-DLOCK_FILE=/tmp/opkg.lock \\\n\t-DVERSION=\"$(PKG_SOURCE_VERSION) ($(PKG_SOURCE_DATE))\"\n\ndefine Package/opkg/install\n\t$(INSTALL_DIR) $(1)/usr/lib/opkg\n\t$(INSTALL_DIR) $(1)/bin\n\t$(INSTALL_DIR) $(1)/etc/opkg\n\t$(INSTALL_DIR) $(1)/etc/uci-defaults\n\t$(INSTALL_DATA) ./files/customfeeds.conf $(1)/etc/opkg/customfeeds.conf\n\t$(INSTALL_DATA) ./files/opkg$(2).conf $(1)/etc/opkg.conf\n\t$(INSTALL_BIN) ./files/20_migrate-feeds $(1)/etc/uci-defaults/\n\t$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/opkg-cl $(1)/bin/opkg\n  ifneq ($(CONFIG_SIGNATURE_CHECK),)\n\techo \"option check_signature\" >> $(1)/etc/opkg.conf\n  endif\n\t$(INSTALL_DIR) $(1)/usr/sbin\n\t$(INSTALL_BIN) ./files/opkg-key $(1)/usr/sbin/\nendef\n\ndefine Host/Install\n\t$(INSTALL_BIN) $(HOST_BUILD_DIR)/src/opkg-cl $(STAGING_DIR_HOST)/bin/opkg\nendef\n\n$(eval $(call BuildPackage,opkg))\n$(eval $(call HostBuild))\n"
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/24.10.0/packages/mipsel_24kc/luci/Packages",
+      "size": 1308631,
+      "sha256": "9a07af9cffde53ba6d25bdd5fca1ec561f61b5a2bf99fd6129e1c49e9f61e161",
+      "content": [
+        "Package: luci-app-upnp\nVersion: 26.342.72844~3e7785d\nDepends: libc, luci-base, miniupnpd, rpcd-mod-ucode\nLicense: Apache-2.0\nSection: luci\nURL: https://github.com/openwrt/luci\nArchitecture: all\nInstalled-Size: 30720\nFilename: luci-app-upnp_26.342.72844~3e7785d_all.ipk\nSize: 5491\nSHA256sum: 4a9cb5be179700fbd333dce6d49644153cd4b0ef4af8ce01976ecf9a0f633f49\nDescription:  UPnP IGD & PCP/NAT-PMP configuration module | Universal Plug and Play"
+      ]
+    }
+  ],
+  "root_cause": "opkg index alias points only to first miniupnpd provider; resolver did not inspect other explicit providers or recognize an installed second provider. First provider miniupnpd-iptables depends on ip6tables in omitted target feed; second nftables provider has complete architecture-feed dependency closure when those dependencies are available.",
+  "fix": "Public resolver indexes all explicit virtual providers once, reuses installed/planned providers, checks versions/conflicts, and rolls back failed candidate closures. No firewall or kernel forced replacement.",
+  "tests": {
+    "run": 338,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "environment": "Debian 13.8, Python 3.13.5, offscreen; XDG_CONFIG_HOME isolated under /tmp"
+  },
+  "initial_test_environment_failure": "Sandbox read-only ~/.config prevented lock creation; reran with writable isolated XDG_CONFIG_HOME without changing application storage behavior.",
+  "review": "Independent read-only reviewer ran 47 focused tests and found no new blocker.",
+  "limits": [
+    "Source changes only; no build or delivery",
+    "Running 1.3.2_alpha log still uses prior missing-plugin message, binary provenance not available",
+    "Official 24.10 branch Makefile is contextual only; exact release repository package metadata is the release evidence",
+    "Windows 实机待复测",
+    "Debian 12 实机待复测",
+    "Router actual installation pending; no router contacted"
+  ],
+  "files": [
+    {
+      "path": "modules/capture_services/openwrt/dependency_resolution.py",
+      "sha256": "be6210a1b99665bad00dc12f6bc5870e5358334d81017e706326743671973cb8"
+    },
+    {
+      "path": "tests/test_dependency_provider_candidates.py",
+      "sha256": "7cb9d8f7ce0313c596fdb8674221d5f402f96ac8be7d3083b7fdecfb0892a52d"
+    }
+  ]
+}

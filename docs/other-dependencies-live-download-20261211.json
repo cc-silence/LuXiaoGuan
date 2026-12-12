@@ -1,0 +1,89 @@
+{
+  "date": "2026-12-11",
+  "release": "25.12.6",
+  "target": "mediatek/filogic",
+  "package_architecture": "aarch64_cortex-a53",
+  "result": "passed",
+  "verification": "Live official native metadata and 7 package SHA256 checks; no router contacted, no installation performed",
+  "temporary_downloads_removed": true,
+  "sources": [
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/packages.adb",
+      "size": 14418,
+      "sha256": "16ec279947a2b2edfa04af69bc89b871620f6f31a3cb4fb3db1157f50aa40bb2",
+      "seconds": 2.32
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/base/packages.adb",
+      "size": 110778,
+      "sha256": "eac79b1afea0a88318434874f499e9f96bc41dd9ea73928b90900a8eb0c765dc",
+      "seconds": 2.478
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/packages.adb",
+      "size": 744728,
+      "sha256": "54590f30d7a35c63363052723f5bd6e780164e21c28c92f1c2dcd0a387dfc097",
+      "seconds": 7.566
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/luci/packages.adb",
+      "size": 382835,
+      "sha256": "4000304f3af29748ef7aa8796e67c5c465c58e255b8349ce1f72e770314e7a7c",
+      "seconds": 4.213
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/sha256sums",
+      "size": 1090711,
+      "sha256": "6c0170049f41c1ae03171b3c79b087bab42eb979f27967aa54b761b1a07bac43",
+      "seconds": 17.387
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/sha256sums",
+      "size": 261240,
+      "sha256": "5bbb3d08b757a96067ecb8a9ec5c235fc2699dbcbf2a33da1d36dfeec47b3b88",
+      "seconds": 8.625
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/base/libcap-2.69-r1.apk",
+      "size": 16248,
+      "sha256": "73b997ced8352bc65466c3de1a106cba1cf97150b0c1dcd6c3df9b6c25393c1b",
+      "seconds": 1.672
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/librt-1.2.5-r5.apk",
+      "size": 657,
+      "sha256": "e276773fff283b1e00cd6f840110cc18cf5ef310f28da1ec2fc901b45a135d11",
+      "seconds": 0.742
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/libuv1-1.48.0-r1.apk",
+      "size": 75757,
+      "sha256": "23ef7e74ba67d5be6a679138aba8dbdd39d844287243c59bfc53fab221bd4469",
+      "seconds": 2.915
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/libwebsockets-full-4.4.1-r1.apk",
+      "size": 273271,
+      "sha256": "ea29c7ed0bd92dbaea18be6b809ea57c9da323a478bddc5056b602136e3db449",
+      "seconds": 4.39
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/ttyd-1.7.7-r1.apk",
+      "size": 411451,
+      "sha256": "563924d81dd4f45464651d18b316044b6670cdf04376c34d34849915208ed490",
+      "seconds": 5.532
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/luci/luci-app-ttyd-26.342.43300~beae246.apk",
+      "size": 2993,
+      "sha256": "b8f8a5198525bda71fa633db462a3edbd9c3bb4b37e6ba2b374d94583d7439a5",
+      "seconds": 5.317
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/block-mount-2026.05.23~16718b6e-r1.apk",
+      "size": 31086,
+      "sha256": "c74416e8a402a9ad68df04f0cd0649a9adf7660fd42310f27146876317753291",
+      "seconds": 1.878
+    }
+  ]
+}

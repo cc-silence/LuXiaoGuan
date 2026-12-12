@@ -13,6 +13,7 @@ from modules.capture_services.openwrt import signal_package_feed as feed
 from modules.capture_services.openwrt.dependency_resolution import (
     InstalledPackages,resolve_packages,UnavailablePackage,UnsatisfiedDependency,KernelModuleRequired)
 from modules.capture_services.openwrt.package_conflicts import PackageConflict
+from modules.capture_services.openwrt.optional_package_availability import OptionalWebPackageUnavailable
 from modules.capture_services.openwrt.kernel_package_feed import kernel_sources,fetch_tun_index
 from modules.capture_services.openwrt.dependency_http import DownloadHTTPError
 from modules.capture_services.openwrt.package_manager import package_error_reason
@@ -289,12 +290,16 @@ class KernelIdentityTests(unittest.TestCase):
 
     def test_conflict_and_absent_plugin_stop_before_any_package_download(self):
         for wanted,index,installed,error in [
-                (('luci-app-filebrowser',),{},set(),UnavailablePackage),
+                (('luci-app-filebrowser',),{},set(),OptionalWebPackageUnavailable),
                 (('ui',),{'ui':package('ui',('old',)),'old':package('old'),
                     'new':package('new',conflicts=('old',))},{'new'},PackageConflict)]:
             fetch=Mock(side_effect=AssertionError('package download must not start'))
             with TemporaryDirectory() as folder,patch.object(feed,'fetch_index',return_value=index):
-                with self.assertRaises(error):feed.download_profile_packages(PROFILE,installed,folder,fetch=fetch,wanted=wanted)
+                with self.assertRaises(error) as caught:
+                    feed.download_profile_packages(PROFILE,installed,folder,fetch=fetch,wanted=wanted)
+                if error is OptionalWebPackageUnavailable:
+                    self.assertIn(PROFILE.release, str(caught.exception))
+                    self.assertIn(wanted[0], str(caught.exception))
             fetch.assert_not_called()
 
 

@@ -689,6 +689,9 @@ def _download_profile_packages(profile, installed, cache_dir, fetch, cancel_even
     # require_complete：任一 feed 读失败就带真实原因报错，避免后续把它误报成“缺某个依赖包”。
     index = fetch_index(profile, fetch, cancel_event, require_complete=True)
     requested=[package for package in wanted if package not in installed]
+    from .optional_package_availability import ensure_optional_web_entries
+    if getattr(profile, "compatibility_trial", "") != "kwrt":
+        ensure_optional_web_entries(requested, profile.release, index, cancel_event)
     from .dependency_resolution import UnsatisfiedDependency,KernelModuleRequired
     try:
         missing=resolve_closure(index,requested,installed,version_check)

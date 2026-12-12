@@ -1,0 +1,481 @@
+{
+  "schema_version": 1,
+  "audit_date": "2026-12-11",
+  "scope": "Read-only diagnosis of the optional other-tools group for the exact firmware identity in the supplied user log.",
+  "verification_level": "official_metadata_read_and_user_log_correlation_only",
+  "environment": {
+    "app_version": "1.3.1",
+    "desktop_os": "Windows 10.0.17763",
+    "python": "3.10.11",
+    "qt": "6.3.2",
+    "pyside": "6.3.2",
+    "router_model": "Xiaomi Redmi Router AX6000 (stock layout)",
+    "board_name": "xiaomi,redmi-router-ax6000-stock",
+    "distribution": "OpenWrt",
+    "firmware_version": "25.12.6",
+    "firmware_revision": "r33311-981c978eff",
+    "target": "mediatek/filogic",
+    "package_architecture": "aarch64_cortex-a53",
+    "package_manager": "apk",
+    "running_kernel": "6.12.112",
+    "reported_free_storage_mb": 52
+  },
+  "user_log_evidence": {
+    "archive_basename": "what_LuXiaoGuan_依赖管理_20261211_154836.zip",
+    "members": [
+      "current-run/information.txt",
+      "router-info.json"
+    ],
+    "terminal_attempt_start_utc": "2026-12-11T07:47:50+00:00",
+    "ttyd_failure_utc": "2026-12-11T07:48:07+00:00",
+    "luci_app_ttyd_failure_utc": "2026-12-11T07:48:25+00:00",
+    "error_translation": "APK installation plan contains unknown package: librt.",
+    "planned_librt_version": "1.2.5-r5",
+    "network_observation": "Official metadata requests returned HTTP 200 over the configured PC HTTP proxy. Router direct route was deliberately skipped by proxy policy.",
+    "filebrowser_result": "Post-install verification succeeded at 2026-12-11T07:47:40+00:00."
+  },
+  "sources": [
+    {
+      "feed": "target",
+      "url": "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/index.json",
+      "bytes": 3212,
+      "sha256": "7fa5a793c9d912162d398a755e1d8495bb0e1c42f29904a6c3d44c4d89334be2",
+      "retrieved_date": "2026-12-11",
+      "method": "HTTPS direct download; read in memory"
+    },
+    {
+      "feed": "target",
+      "url": "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/packages.adb",
+      "bytes": 14418,
+      "sha256": "16ec279947a2b2edfa04af69bc89b871620f6f31a3cb4fb3db1157f50aa40bb2",
+      "retrieved_date": "2026-12-11",
+      "method": "HTTPS direct download; read in memory"
+    },
+    {
+      "feed": "base",
+      "url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/base/index.json",
+      "bytes": 28463,
+      "sha256": "c23ee8131618f5f158ededb99596efd3decb6f6ff273c9935d113b885e07f13a",
+      "retrieved_date": "2026-12-11",
+      "method": "HTTPS direct download; read in memory"
+    },
+    {
+      "feed": "base",
+      "url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/base/packages.adb",
+      "bytes": 110778,
+      "sha256": "eac79b1afea0a88318434874f499e9f96bc41dd9ea73928b90900a8eb0c765dc",
+      "retrieved_date": "2026-12-11",
+      "method": "HTTPS direct download; read in memory"
+    },
+    {
+      "feed": "packages",
+      "url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/index.json",
+      "bytes": 164144,
+      "sha256": "1543709a2b97c37d1b2cb295546cbc681fc9c243e86b84a5d33df1425f6efc4a",
+      "retrieved_date": "2026-12-11",
+      "method": "HTTPS direct download; read in memory"
+    },
+    {
+      "feed": "packages",
+      "url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/packages.adb",
+      "bytes": 744728,
+      "sha256": "54590f30d7a35c63363052723f5bd6e780164e21c28c92f1c2dcd0a387dfc097",
+      "retrieved_date": "2026-12-11",
+      "method": "HTTPS direct download; read in memory"
+    },
+    {
+      "feed": "luci",
+      "url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/luci/index.json",
+      "bytes": 189016,
+      "sha256": "8006fc76777bc5605a5e786d015cec98b3e15a56d7951811724c9c12c486aab9",
+      "retrieved_date": "2026-12-11",
+      "method": "HTTPS direct download; read in memory"
+    },
+    {
+      "feed": "luci",
+      "url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/luci/packages.adb",
+      "bytes": 382835,
+      "sha256": "4000304f3af29748ef7aa8796e67c5c465c58e255b8349ce1f72e770314e7a7c",
+      "retrieved_date": "2026-12-11",
+      "method": "HTTPS direct download; read in memory"
+    }
+  ],
+  "items": [
+    {
+      "key": "other_mounts",
+      "root_packages": [
+        "block-mount"
+      ],
+      "versions": {
+        "block-mount": "2026.05.23~16718b6e-r1"
+      },
+      "root_feed": "target",
+      "status": "confirmed_missing_target_source_risk",
+      "direct_dependencies": {
+        "block-mount": [
+          "libblobmsg-json20260213",
+          "libc",
+          "libjson-c5",
+          "libubox20260213",
+          "libuci20250120",
+          "ubox"
+        ]
+      },
+      "transitive_target_packages": [
+        "block-mount",
+        "libc",
+        "libgcc1"
+      ],
+      "metadata_source_urls": [
+        "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/base/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/luci/packages.adb"
+      ],
+      "note": "The requested root itself resides in target. PC-assisted installation using architecture-only JSON metadata cannot resolve it."
+    },
+    {
+      "key": "other_terminal",
+      "root_packages": [
+        "ttyd",
+        "luci-app-ttyd"
+      ],
+      "versions": {
+        "ttyd": "1.7.7-r1",
+        "luci-app-ttyd": "26.342.43300~beae246"
+      },
+      "root_feed": "packages / luci",
+      "status": "confirmed_user_failure",
+      "direct_dependencies": {
+        "ttyd": [
+          "libc",
+          "libcap",
+          "libjson-c5",
+          "libopenssl3",
+          "libuv1",
+          "libwebsockets-full",
+          "zlib"
+        ],
+        "luci-app-ttyd": [
+          "libc",
+          "luci-base",
+          "ttyd"
+        ],
+        "libuv1": [
+          "libc",
+          "libpthread",
+          "librt"
+        ],
+        "librt": [
+          "libpthread"
+        ]
+      },
+      "transitive_target_packages": [
+        "libc",
+        "libgcc1",
+        "libpthread",
+        "librt"
+      ],
+      "metadata_source_urls": [
+        "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/base/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/luci/packages.adb"
+      ],
+      "note": "User plan requires librt 1.2.5-r5. Target JSON contains that exact version; architecture JSON sources do not.",
+      "confirmed_root_cause_ids": [
+        "target_repository_omitted",
+        "json_alias_differs_from_binary_package_name"
+      ],
+      "abi_name_evidence": {
+        "json_key": "libuv",
+        "binary_package_name": "libuv1",
+        "version": "1.48.0-r1",
+        "consequence": "A repair limited to target JSON fails again on the real libuv1 package name."
+      },
+      "additional_binary_metadata": {
+        "libwebsockets-full": {
+          "version": "4.4.1-r1",
+          "provides": [
+            "libwebsockets=4.4.1-r1",
+            "libwebsockets-full-any",
+            "libwebsockets-openssl=4.4.1-r1"
+          ]
+        }
+      }
+    },
+    {
+      "key": "other_files",
+      "root_packages": [
+        "luci-app-filebrowser"
+      ],
+      "versions": {
+        "luci-app-filebrowser": "1.1.0-r1"
+      },
+      "root_feed": "luci",
+      "status": "user_log_installation_passed",
+      "direct_dependencies": {
+        "luci-app-filebrowser": [
+          "libc",
+          "luci-base"
+        ]
+      },
+      "transitive_target_packages": [
+        "libc",
+        "libgcc1"
+      ],
+      "metadata_source_urls": [
+        "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/base/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/luci/packages.adb"
+      ],
+      "note": "Target dependency risk is conditional on installed packages. This user log records successful post-install detection."
+    },
+    {
+      "key": "other_uhttpd",
+      "root_packages": [
+        "luci-app-uhttpd"
+      ],
+      "versions": {
+        "luci-app-uhttpd": "26.342.43300~beae246"
+      },
+      "root_feed": "luci",
+      "status": "metadata_verified_installation_not_tested",
+      "direct_dependencies": {
+        "luci-app-uhttpd": [
+          "libc",
+          "luci-base",
+          "uhttpd"
+        ]
+      },
+      "transitive_target_packages": [
+        "libc",
+        "libgcc1"
+      ],
+      "metadata_source_urls": [
+        "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/base/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/luci/packages.adb"
+      ],
+      "note": "Only conditional missing-base-library target risk established; no actual user installation attempt in the supplied log."
+    },
+    {
+      "key": "other_upnp",
+      "root_packages": [
+        "luci-app-upnp"
+      ],
+      "versions": {
+        "luci-app-upnp": "26.342.43300~beae246"
+      },
+      "root_feed": "luci",
+      "status": "metadata_verified_virtual_provider_requires_device_solver",
+      "direct_dependencies": {
+        "luci-app-upnp": [
+          "libc",
+          "luci-base",
+          "miniupnpd",
+          "rpcd-mod-ucode"
+        ]
+      },
+      "transitive_target_packages": [
+        "libc",
+        "libgcc1"
+      ],
+      "metadata_source_urls": [
+        "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/base/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/luci/packages.adb"
+      ],
+      "virtual_providers": {
+        "miniupnpd": {
+          "miniupnpd-nftables": "2.3.9-r2",
+          "miniupnpd-iptables": "2.3.9-r2"
+        }
+      },
+      "note": "Provider choice and firewall dependencies must be solved against the actual device. Do not mistake virtual miniupnpd for an unavailable package or force a firewall backend."
+    },
+    {
+      "key": "other_dnscrypt",
+      "root_packages": [
+        "dnscrypt-proxy2"
+      ],
+      "versions": {
+        "dnscrypt-proxy2": "2.1.15-r1"
+      },
+      "root_feed": "packages",
+      "status": "metadata_verified_installation_not_tested",
+      "direct_dependencies": {
+        "dnscrypt-proxy2": [
+          "ca-bundle",
+          "libc"
+        ]
+      },
+      "transitive_target_packages": [
+        "libc",
+        "libgcc1"
+      ],
+      "metadata_source_urls": [
+        "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/base/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/luci/packages.adb"
+      ],
+      "note": "Target risk depends on missing installed base libraries; no actual user installation attempt recorded."
+    },
+    {
+      "key": "other_dnscrypt_ui",
+      "root_packages": [
+        "luci-app-dnscrypt-proxy"
+      ],
+      "versions": {},
+      "root_feed": null,
+      "status": "unavailable_in_checked_exact_official_sources",
+      "direct_dependencies": {},
+      "transitive_target_packages": [],
+      "metadata_source_urls": [
+        "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/base/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/luci/packages.adb"
+      ],
+      "note": "Absent from all four JSON and ADB indexes checked. This is not proof of absence from every historical release, feed, or third-party firmware. Do not promise installation after target-source repair."
+    },
+    {
+      "key": "other_zerotier",
+      "root_packages": [
+        "zerotier"
+      ],
+      "versions": {
+        "zerotier": "1.16.2-r2"
+      },
+      "root_feed": "packages",
+      "status": "confirmed_target_dependency_risk_and_unfixed_kernel_source_gap",
+      "direct_dependencies": {
+        "zerotier": [
+          "ip",
+          "kmod-tun",
+          "libatomic1",
+          "libc",
+          "libminiupnpc",
+          "libnatpmp1",
+          "libpthread",
+          "libstdcpp6"
+        ]
+      },
+      "transitive_target_packages": [
+        "libatomic1",
+        "libc",
+        "libgcc1",
+        "libpthread",
+        "libstdcpp6"
+      ],
+      "metadata_source_urls": [
+        "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/base/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/luci/packages.adb"
+      ],
+      "virtual_providers": {
+        "ip": {
+          "ip-tiny": "6.18.0-r2",
+          "ip-full": "6.18.0-r2"
+        }
+      },
+      "kernel_dependency": {
+        "package": "kmod-tun",
+        "status": "not_fixed_pending_exact_kernel_repository_verification",
+        "present_in_checked_four_sources": false,
+        "kernel_metadata_version": "6.12.112~f0a7348f9cb959e1bf4d0447669b031e-r1",
+        "directory_url": "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/kmods/",
+        "directory_read_result": "One read timed out; no repeated attempt; no content hash available.",
+        "existing_helper_limitation": "kernel_package_feed.py reads opkg Packages metadata and does not establish APK kmod-tun support."
+      },
+      "note": "Target metadata repair does not by itself resolve a missing kernel module. Use exact installed kernel build identity and native dependency solver; do not force mismatched modules."
+    },
+    {
+      "key": "other_zerotier_ui",
+      "root_packages": [
+        "luci-app-zerotier"
+      ],
+      "versions": {},
+      "root_feed": null,
+      "status": "unavailable_in_checked_exact_official_sources",
+      "direct_dependencies": {},
+      "transitive_target_packages": [],
+      "metadata_source_urls": [
+        "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/base/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/packages.adb",
+        "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/luci/packages.adb"
+      ],
+      "note": "Absent from all four JSON and ADB indexes checked. No substitute third-party source authorized by this audit."
+    }
+  ],
+  "call_chain_findings": {
+    "optional_group_selection": "dependency_service.py passes allow_local_bundle=False for OTHER_KEYS.",
+    "common_installation_chain": [
+      "dependency_batch_install.install_packages",
+      "installation_sources.install_with_sources",
+      "dependency_manager._install_offline_apk",
+      "apk_offline.ApkOfflineInstaller.install"
+    ],
+    "original_source_mismatch": "Router-side simulation receives target/base/packages/luci ADB indexes; original PC-side merge_index reads base/packages/luci JSON only.",
+    "hash_gap": "Original fetch_sha256sums reads architecture sources only; complete target support must include its exact package hashes.",
+    "local_bundle_boundary": "install_local uses signed offline profile metadata and is a separate path; other-tool roots are not part of the common/capture bundle root sets.",
+    "binary_name_lookup_requirement": "Online PC-assisted APK installation must locate native plan names and exact versions in the already downloaded ADB indexes, preserving their repository identities. Do not infer ABI suffixes from JSON keys or virtual provides. Existing merge_index/index_sources interfaces may retain their original contract for unrelated callers."
+  },
+  "limitations": [
+    "No user router access or installation was performed.",
+    "No native apk executable was available on the audit host; official ADB metadata was parsed with the existing bounded project reader.",
+    "Dependency traversal is metadata evidence, not a native transaction plan; installed state, virtual providers, conflicts, versions, and exact kernel identity require the real device solver.",
+    "Do not claim other OpenWrt versions, targets, architectures, Windows runtime fixes, Linux runtime fixes, or router hardware acceptance from this audit.",
+    "Official metadata hashes identify retrieved bytes; this audit does not replace native package signature validation.",
+    "The source repair implementation is outside this read-only audit; item states describe evidence and risks, not completed regression acceptance."
+  ],
+  "root_causes": [
+    {
+      "id": "target_repository_omitted",
+      "status": "confirmed",
+      "description": "Native APK simulation receives the target repository, but the original PC JSON lookup only included base/packages/luci. The user plan needs target package librt 1.2.5-r5."
+    },
+    {
+      "id": "json_alias_differs_from_binary_package_name",
+      "status": "confirmed",
+      "description": "Adding target JSON is insufficient: the architecture packages/index.json maps libuv to 1.48.0-r1, while the exact official packages.adb and native plan use binary package name libuv1 1.48.0-r1. A JSON-key-only lookup rejects that next plan item.",
+      "evidence": {
+        "json_url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/index.json",
+        "json_bytes": 164144,
+        "json_sha256": "1543709a2b97c37d1b2cb295546cbc681fc9c243e86b84a5d33df1425f6efc4a",
+        "json_entry": {
+          "libuv": "1.48.0-r1"
+        },
+        "json_entry_observer": "Root agent read the official response directly and reported this exact entry; no additional network request was made for this update.",
+        "adb_url": "https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_cortex-a53/packages/packages.adb",
+        "adb_sha256": "54590f30d7a35c63363052723f5bd6e780164e21c28c92f1c2dcd0a387dfc097",
+        "binary_package": {
+          "name": "libuv1",
+          "version": "1.48.0-r1",
+          "provides": [
+            {
+              "name": "libuv",
+              "version": "1.48.0-r1"
+            },
+            {
+              "name": "libuv-any",
+              "version": ""
+            }
+          ]
+        },
+        "dependency_path": [
+          "ttyd",
+          "libuv1",
+          "librt"
+        ]
+      },
+      "boundary": "This proves the concrete libuv JSON-to-binary mismatch. It does not classify every JSON key as a source-package name or authorize guessing arbitrary ABI suffixes."
+    }
+  ]
+}

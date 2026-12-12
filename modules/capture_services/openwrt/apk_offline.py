@@ -5,7 +5,8 @@
 PC 按闭包清单下载 ``.apk``（sha256 对照官方 sha256sums）→ 传回对应 feed 目录 →
 路由器 ``apk add --repositories-file <本地清单>`` 本地安装 → 清理。
 
-二进制索引不在 PC 侧解析；依赖闭包完全交给路由器自身的 apk 计算，避免猜测格式。
+The router's APK computes dependencies. The PC reads exact binary package names
+from those same indexes using the existing bounded metadata reader.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from .package_cache import prepare_cache_directory, checked_cache_target
 
 REMOTE_ROOT = "/tmp/winbox-apk"
 REPOS_FILE = REMOTE_ROOT + "/repos.list"
-_FEEDS = ("target", "base", "packages", "luci")
+_FEEDS = ("target", "base", "packages", "luci", "kmods")
 
 
 def _check_cancel(cancel_event):
@@ -60,21 +61,37 @@ class ApkOfflineInstaller:
         prepare_cache_directory(root / "apk")
 
         self.tell("正在下载 apk 索引…", "info")
-        adb_files = feed.download_adb_files(self.fetch, profile, target, cancel_event)
         try:
+            adb_files = feed.download_adb_files(self.fetch, profile, target, cancel_event)
+            if str(getattr(device, "distribution", "")).strip().casefold() == "openwrt":
+                from .optional_package_availability import ensure_optional_web_packages
+                ensure_optional_web_packages(wanted, profile.release, adb_files, cancel_event,
+                    expected_feeds=("target", "base", "packages", "luci") if target else
+                                   ("base", "packages", "luci"))
+            from .apk_kernel_feed import prepare_tun_repository
+            tun = prepare_tun_repository(wanted, device, adb_files, self.stage, self.fetch, cancel_event)
             self._upload_indexes(adb_files, root, cancel_event=cancel_event)
             self._write_repos_file(adb_files)
             planned = self._simulate(wanted)
             _check_cancel(cancel_event)
             if not planned:
                 return planned
-            merged = feed.merge_index(self.fetch, profile, cancel_event, require_complete=True)
+            if tun is not None:
+                tun.verify_plan(planned)
+            merged = feed.packages_from_adb(adb_files, (name for name, _ in planned), cancel_event,
+                                            versions=dict(planned))
             packages = self._resolve(planned, merged)
-            sums = feed.fetch_sha256sums(self.fetch, profile, cancel_event)
+            sums = feed.fetch_package_sha256sums(self.fetch, packages, cancel_event)
             paths = feed.download_apk_packages(packages, sums, root / "apk", fetch=self.fetch,
                                                cancel_event=cancel_event, message=self.tell)
             self._upload_packages(packages, paths, cancel_event=cancel_event)
+            if tun is not None and any(name == "kmod-tun" for name, _version in planned):
+                tun.verify_device(self.stage, cancel_event)
+            _check_cancel(cancel_event)
             self._install(wanted)
+        except RuntimeError:
+            _check_cancel(cancel_event)
+            raise
         finally:
             self._cleanup()
         return planned

@@ -1,0 +1,34 @@
+{
+  "checked_date": "2026-12-11",
+  "result": "tun_package_and_pinned_checksum_verified_index_refresh_incomplete",
+  "sources": [
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/kmods/6.12.112-1-f0a7348f9cb959e1bf4d0447669b031e/kmod-tun-6.12.112-r1.apk",
+      "size": 25862,
+      "sha256": "be4bb73b8157c1f9cc4683ec0a09935465728ac618bae2e49528b7add45ae551"
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/sha256sums",
+      "size": 261240,
+      "sha256": "5bbb3d08b757a96067ecb8a9ec5c235fc2699dbcbf2a33da1d36dfeec47b3b88"
+    }
+  ],
+  "failures": [
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/kmods/6.12.112-1-f0a7348f9cb959e1bf4d0447669b031e/packages.adb",
+      "error": "curl: (28) Connection timed out after 15002 milliseconds"
+    },
+    {
+      "url": "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/packages/packages.adb",
+      "error": "curl: (28) Connection timed out after 15002 milliseconds"
+    }
+  ],
+  "router_contacted": false,
+  "router_installed": false,
+  "temporary_files_removed": true,
+  "transport": "curl with TLS verification and host configured route; complete package and checksum table received, full production flow was not executed because both index refreshes timed out",
+  "network_limit": "Earlier four-feed checks hit urllib TLS timeout and architecture index curl timeout; a later target checksum request exceeded a 30-second total budget. Final exact-kernel check allows 90 seconds, no TLS bypass.",
+  "package_matches_pinned_official_checksum": true,
+  "checksum_table_matches_pinned_source": true,
+  "production_full_flow_live_validation": false
+}

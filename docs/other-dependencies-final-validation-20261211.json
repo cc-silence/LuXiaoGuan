@@ -1,0 +1,126 @@
+{
+  "checked_date": "2026-12-11",
+  "result": "focused_offline_passed_actual_machine_pending",
+  "environment": {
+    "os": "Debian 13.8 x86-64",
+    "python": "3.13.5",
+    "qt": "PySide6 6.8.2.1, offscreen"
+  },
+  "tests": {
+    "run": 257,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0
+  },
+  "syntax": "py_compile and Python 3.10 grammar passed",
+  "utf8": "replacement and mojibake patterns passed",
+  "windows": "Windows 实机待复测",
+  "debian12": "Debian 12 实机待复测",
+  "router": "Not contacted; exact kernel install/runtime pending",
+  "files": [
+    {
+      "path": "modules/capture_services/openwrt/apk_kernel_feed.py",
+      "sha256": "29e795b2b892b5cd69a7a5d98b5d6557aac72f36787908511e94bcb12047415b"
+    },
+    {
+      "path": "modules/capture_services/openwrt/apk_metadata.py",
+      "sha256": "4a083870ac30c8da6ec7d7af4cfbd7217dacc4deab4349ace684301733a2a025"
+    },
+    {
+      "path": "modules/capture_services/openwrt/apk_offline.py",
+      "sha256": "5466313759a5a49481b40c8bba1413c62a070faf3e0734b7d80c0f0364904676"
+    },
+    {
+      "path": "modules/capture_services/openwrt/apk_package_feed.py",
+      "sha256": "12acdff8becded8c5367ff32486238874260058f77bc2de2ab1a011a44ad0dc4"
+    },
+    {
+      "path": "modules/capture_services/openwrt/dependency_batch_install.py",
+      "sha256": "24d00dc72e3da44299a3b25ce9b5d875636e454f170f6d758e6b88555ab77ead"
+    },
+    {
+      "path": "modules/capture_services/openwrt/installation_sources.py",
+      "sha256": "d29eabf70bf6a511b6f088a6c73e8f11592967ba19068b2a1bb1dc25c78663f1"
+    },
+    {
+      "path": "modules/capture_services/openwrt/optional_package_availability.py",
+      "sha256": "3d4f67d85633112f6717f0a11e3783175cc219c32e3e77e7814c7b6ff55a63e9"
+    },
+    {
+      "path": "modules/capture_services/openwrt/signal_package_feed.py",
+      "sha256": "e5fabc2d36b621548e953106b3791f6c0101db1d490eff8ea095ce17395be113"
+    },
+    {
+      "path": "tests/test_apk_kernel_feed.py",
+      "sha256": "58305b088e41e556dcd932e6725a81bd6fbd8487072093dc14a6d3012fc40826"
+    },
+    {
+      "path": "tests/test_apk_kernel_installation.py",
+      "sha256": "8ac60591893b964744d88ea73ee4958e134dc6a41d979cf70cdcae07ca8f39ee"
+    },
+    {
+      "path": "tests/test_apk_metadata_selection.py",
+      "sha256": "a65f405410bd5ed37226f28bc4592b40b0bdb04f02c491a12d832e6ea1be9b1b"
+    },
+    {
+      "path": "tests/test_apk_optional_installation.py",
+      "sha256": "2487a1236bbf086605eda778f9b6920949ab06c290d4cbff2afe88cbb3fe3707"
+    },
+    {
+      "path": "tests/test_apk_target_repository.py",
+      "sha256": "c1680410d8393579e312d406fce765388c66619c8eaf8feb79af139111dac86f"
+    },
+    {
+      "path": "tests/test_dependency_install_finalaudit.py",
+      "sha256": "d3964c2c7747a94161b093b2118f33ba2b6b5fcacb758ac0fe1b33d279bd0e13"
+    },
+    {
+      "path": "tests/test_opkg_repeated_plan.py",
+      "sha256": "3d254a8365f3c4af727695f8b3228cf25ed6b71d71a47166488cd273cb68adc9"
+    },
+    {
+      "path": "tests/test_optional_package_availability.py",
+      "sha256": "99a6e2d112e463dfcd5e2cdf20505c47571925bb53efa963c9f939a00a66a6bb"
+    },
+    {
+      "path": "tests/test_optional_package_installation.py",
+      "sha256": "0d1c8e7a8bdac34bda2736e4166b8d93ea0e601c705b9245a222343923ad42a4"
+    },
+    {
+      "path": "tests/test_other_dependency_install_fix.py",
+      "sha256": "4b811c45f0c5fdced4e506ca60b0192ac2add4a56d312c2e9cf305fd8ef1ab5d"
+    }
+  ],
+  "additional_review": {
+    "checked_date": "2026-12-11",
+    "result": "no_new_issue_found_in_reviewed_changes",
+    "tests": {
+      "run": 322,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0
+    },
+    "added_modules": [
+      "tests.test_dependency_install_boundary_review",
+      "tests.test_dependency_mixed_install",
+      "tests.test_dependency_progress_reporting",
+      "tests.test_protected_dependency_candidates",
+      "tests.test_package_error_classification",
+      "tests.test_signal_dependency_source",
+      "tests.test_dependency_group_controls"
+    ],
+    "checks": [
+      "Reread final APK kernel/repository/metadata/install changes and optional availability through real manager, route and batch reporting call chain",
+      "Verified all 18 source hashes against prior validation record",
+      "py_compile, Python 3.10 grammar, UTF-8/mojibake scans and diff whitespace passed"
+    ],
+    "production_code_changed": false,
+    "reviewer": "Primary agent; follow-up agents could not read task payload, so no additional independent-review claim",
+    "limits": [
+      "No router connection or installation",
+      "Windows actual-machine acceptance pending",
+      "Debian 12 actual-machine acceptance pending",
+      "No new live-source refresh; previously recorded network limits remain"
+    ]
+  }
+}
