@@ -333,11 +333,14 @@ class OperationDiagnostics:
                     "configuration_failures": deepcopy(list(self._configuration_failures))}
             from modules.platform_services.network_policy import policy_snapshot
             result["network_policy"] = policy_snapshot()
+            from .common_bundle_diagnostics import snapshot as download_snapshot
+            result["bundle_downloads"] = download_snapshot()
             result["router_health"] = self.health.snapshot()
             result["capture_evidence"] = self._capture_evidence.snapshot()
             from .login_diagnostics import LoginDiagnostics
             if isinstance(self._login_diagnostics, LoginDiagnostics):
                 result["login_attempts"] = self._login_diagnostics.snapshot()
+                result["ssh_connections"] = self._login_diagnostics.connection_diagnostics.snapshot()
             return result
 
 
@@ -353,6 +356,10 @@ def sanitized_operation_evidence(data, masker):
     result["router_health"] = sanitize_health(data.get("router_health", {}), masker)
     from modules.platform_services.network_policy import sanitized_policy_rows
     result["network_policy"] = sanitized_policy_rows(data.get("network_policy", []))
+    from .common_bundle_diagnostics import sanitized_download_evidence
+    result["bundle_downloads"] = sanitized_download_evidence(data.get("bundle_downloads", []), masker)
+    from .connection_diagnostics import sanitized_connection_events
+    result["ssh_connections"] = sanitized_connection_events(data.get("ssh_connections", []))
     for key, limit in (("saved_verification_failures", 16), ("initial_security", 8), ("events", MAX_EVENTS), ("failures", MAX_FAILURES), ("command_failures", MAX_COMMAND_FAILURES), ("workflows", MAX_WORKFLOWS),
                        ("action_failures", len(ACTIONS)), ("management", MAX_MANAGEMENT), ("management_failures", MAX_MANAGEMENT_FAILURES),
                        ("configuration", MAX_CONFIGURATION), ("configuration_failures", MAX_CONFIGURATION_FAILURES)):

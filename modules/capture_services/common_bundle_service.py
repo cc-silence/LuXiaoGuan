@@ -125,6 +125,8 @@ class CommonBundleDownloadService(QObject):
 
     def _stage(self, text, _level):
         self.owner.dependencyMessageGenerated.emit(str(text), str(_level))
+        if _level == "diagnostic":
+            return
         self.message = str(text)
         self.changed.emit()
 

@@ -14,6 +14,7 @@ from .bundle_storage_lock import locked_bundle
 from .bundle_specs import bundle_spec
 from .common_bundle_manifest import GATEWAY, MAX_CATALOG, verify_bundle_manifest, sha256_file
 from .common_bundle_repository import bundle_root, safe_path, validate_catalog
+from .common_bundle_diagnostics import diagnosed, RouteAttempt
 
 
 def _cancelled(cancel):
@@ -68,10 +69,13 @@ def _receive(url, target, limit, cancel, progress, deadline, channels=None, head
                 return limit
             if time.monotonic() > deadline:
                 raise TimeoutError("\u79bb\u7ebf\u5305\u4e0b\u8f7d\u8d85\u65f6\uff0c\u8bf7\u91cd\u8bd5\u3002")
+            attempt = RouteAttempt(channel, "manifest" if target is None else "archive")
+            attempt.emit("started")
             try:
                 proxy = bridges.http_proxy(channel.proxy_url)
             except (OSError, ValueError, RuntimeError) as exc:
                 last = type(exc).__name__
+                attempt.emit("failed", exc)
                 continue
             proxies = {"http": proxy, "https": proxy} if proxy else {}
             memory = io.BytesIO() if target is None else None
@@ -80,31 +84,42 @@ def _receive(url, target, limit, cancel, progress, deadline, channels=None, head
             # Reserve connection/read time for the remaining routes, including
             # direct. Slow or broken proxies must not consume the whole budget.
             route_timeout = max(0.1, (deadline - time.monotonic()) / (2 * (len(channels) - position)))
+            attempt.row["stage"] = "connect_headers"
+            error = None
             try:
                 with release_response(session, channel.url, proxies=proxies,
                                  timeout=(min(10, route_timeout), min(30, route_timeout)),
                                  stream=True,
                                  headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache", **(headers or {}), **(partial.headers() if partial else {})}) as response:
+                    attempt.row["http_status"] = response.status_code
                     if retryable_route_status(response.status_code) or (response.status_code == 404 and channel.source == 'cloudflare' and position+1 < len(channels)):
                         last = "HTTP " + str(response.status_code)
                         continue
                     if partial:
+                        attempt.row["stage"] = "read_body"
+                        attempt.offset = partial.offset if response.status_code == 206 else 0
                         def check_deadline():
                             if time.monotonic() > deadline:
                                 raise TimeoutError("Offline bundle download deadline exceeded")
-                        received = partial.receive(response, meter.update, check_deadline)
+                        def track(completed):
+                            attempt.progress(completed)
+                            meter.update(completed)
+                        received = partial.receive(response, track, check_deadline)
                         meter.update(received, force=True)
+                        attempt.status = "success"
                         return received
                     if response.status_code != 200:
                         raise ValueError("\u4e0b\u8f7d\u670d\u52a1\u8fd4\u56de HTTP " + str(response.status_code))
                     stream = memory if memory is not None else Path(target).open("wb")
                     received = 0
+                    attempt.row["stage"] = "read_body"
                     try:
                         for block in response.iter_content(65536):
                             _cancelled(cancel)
                             if time.monotonic() > deadline:
                                 raise TimeoutError("\u79bb\u7ebf\u5305\u4e0b\u8f7d\u8d85\u65f6\u3002")
                             received += len(block)
+                            attempt.progress(received)
                             if received > limit:
                                 raise ValueError("\u4e0b\u8f7d\u5185\u5bb9\u8d85\u8fc7\u7b7e\u540d\u5bb9\u91cf\u3002")
                             stream.write(block)
@@ -113,9 +128,17 @@ def _receive(url, target, limit, cancel, progress, deadline, channels=None, head
                         if memory is None:
                             stream.close()
                     meter.update(received, force=True)
+                    attempt.status = "success"
                     return memory.getvalue() if memory is not None else received
             except requests.RequestException as exc:
                 last = type(exc).__name__
+                error = exc
+            except BaseException as exc:
+                error = exc
+                raise
+            finally:
+                status = "cancelled" if isinstance(error, InterruptedError) else "failed" if error is not None else attempt.status
+                attempt.emit(status, error)
         raise RuntimeError("\u79bb\u7ebf\u5305\u4e0b\u8f7d\u5931\u8d25\uff0c\u8bf7\u68c0\u67e5\u7535\u8111\u7f51\u7edc\u6216\u4ee3\u7406\u3002" + last)
 
 
@@ -200,6 +223,7 @@ def prepare_archive(archive, raw_manifest, root, cancel, stage=lambda *_:None, p
     return dict(cleanup=cleanup, directory=version.name, content_path=str(version), path=str(root), archive=str(archive), profiles=len(catalog["profiles"]), sha256=payload["sha256"], payload=payload)
 
 
+@diagnosed
 def inspect_bundle(cancel, progress, stage, channels=None, kind="common"):
     """\u53ea\u8bfb\u53d6\u5e76\u9a8c\u7b7e\u5c0f\u578b\u6e05\u5355\uff0c\u4f9b\u4e3b\u7ebf\u7a0b\u5c55\u793a\u771f\u5b9e\u5bb9\u91cf\uff0c\u4e0d\u4e0b\u8f7d\u538b\u7f29\u5305\u3002"""
     if not GATEWAY:
@@ -219,6 +243,7 @@ def inspect_bundle(cancel, progress, stage, channels=None, kind="common"):
 
 
 @locked_bundle
+@diagnosed
 def download_bundle(cancel, progress, stage, root=None, channels=None, kind="common", manifest=None):
     """\u4e0b\u8f7d\u7b7e\u540d\u6e05\u5355\u548c ZIP\uff0c\u51c6\u5907\u6210\u529f\u540e\u624d\u542f\u7528\u65b0\u8d44\u6e90\u3002"""
     root = Path(root) if root is not None else bundle_root(kind)

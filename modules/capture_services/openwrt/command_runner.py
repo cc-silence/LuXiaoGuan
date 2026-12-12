@@ -207,6 +207,8 @@ class OpenWrtCommandRunner:
             )
 
         connected_before = self.ssh_client.connected
+        connection_diagnostics = getattr(self.ssh_client, "connection_diagnostics", None)
+        connection_context = connection_diagnostics.context() if connection_diagnostics is not None else {}
         request, input_data = _command_request(command)
         try:
             options = {} if expected_connection is None else {'expected_connection': expected_connection}
@@ -281,9 +283,16 @@ class OpenWrtCommandRunner:
                     time.sleep(0.1)
                     if not channel.recv_ready() and not channel.recv_stderr_ready():
                         break
+            exit_code = channel.recv_exit_status()
+            if exit_code == -1 and not self.ssh_client.connected:
+                if connection_diagnostics is not None:
+                    connection_diagnostics.record("exit_status_missing", kind="command", stage="result",
+                        reason="missing_exit_status", exit_code=-1,
+                        transport=getattr(channel, "transport", None),
+                        elapsed_seconds=time.monotonic() - started, **connection_context)
             return RemoteCommandResult(
                 command_name,
-                channel.recv_exit_status(),
+                exit_code,
                 "".join(out_chunks),
                 "".join(err_chunks),
             )

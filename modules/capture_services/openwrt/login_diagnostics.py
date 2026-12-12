@@ -67,6 +67,8 @@ def sanitized_login_attempts(rows):
 
 class LoginDiagnostics:
     def __init__(self):
+        from .connection_diagnostics import ConnectionDiagnostics
+        self.connection_diagnostics = ConnectionDiagnostics()
         self._lock = RLock()
         self._local = local()
         self._identity = None
@@ -75,6 +77,7 @@ class LoginDiagnostics:
 
     def bind(self, identity):
         with self._lock:
+            self.connection_diagnostics.bind(identity)
             if identity != self._identity:
                 self._rows.clear()
                 self._identity = identity

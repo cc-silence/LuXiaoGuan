@@ -15,9 +15,11 @@ def export_context(raw, category):
     selected={'schema_version':1}
     if category==LOGIN_CATEGORY:
         context.pop('dependencies',None)
-        for key in ('login_attempts','network_policy'):
+        for key in ('login_attempts','network_policy','ssh_connections','router_health'):
             if key in operations:selected[key]=operations[key]
     elif category==DEPENDENCY_CATEGORY:
+        for key in ('bundle_downloads','ssh_connections','router_health'):
+            if key in operations:selected[key]=operations[key]
         selected['workflows']=[row for row in operations.get('workflows',[])
                                if row.get('operation')=='dependency_request']
     else:

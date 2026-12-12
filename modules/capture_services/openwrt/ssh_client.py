@@ -120,6 +120,7 @@ class OpenWrtSshClient:
         self._failure_detail = ""
         self.connection_lost_callback = None
         self.login_diagnostics = LoginDiagnostics()
+        self.connection_diagnostics = self.login_diagnostics.connection_diagnostics
 
     @contextmanager
     def transfer(self, cancel_event=None, timeout=120):
@@ -178,6 +179,7 @@ class OpenWrtSshClient:
             self._failure_detail=''
             source._client=None;source._authenticated_settings={}
             client=self._client
+            self.connection_diagnostics.established(adopted=True)
             self._watch_transport(client,client.get_transport())
         _close_resource(old_sftp);_close_resource(old_client)
         return True
@@ -328,26 +330,31 @@ class OpenWrtSshClient:
                 private_key_path=key_path if method == "private_key" else "")
             self._failure_detail = ""
             transport = client.get_transport()
+            self.connection_diagnostics.established()
             try:
                 # 长扫描/抓包期间控制连接可能长时间只有零星流量，中间设备会掐
                 # 空闲 TCP；15 秒保活包把连接吊住，失败不影响本次登录。
                 if transport is not None:
                     transport.set_keepalive(15)
-            except Exception:
-                pass
+                    self.connection_diagnostics.keepalive(15)
+            except Exception as exc:
+                self.connection_diagnostics.keepalive(15, error=exc)
             self._watch_transport(client, transport)
             key = client.get_transport().get_remote_server_key()
             return HostKeyInfo(self.fingerprint_for_key(key), key.get_name())
 
     def _watch_transport(self, client, transport):
         """等待原有 Paramiko 传输线程退出，仅发送所属连接的事件； close 会唤醒等待。"""
-        if self.connection_lost_callback is None or not isinstance(transport, threading.Thread):return
+        if not isinstance(transport, threading.Thread):return
+        context = self.connection_diagnostics.context()
         def wait():
             transport.join()
             with self._lock:
+                self.connection_diagnostics.record("transport_ended", transport=transport,
+                    reason="transport_ended", current_connection=self._client is client, **context)
                 callback=self.connection_lost_callback if self._client is client else None
             if callback is not None:
-                self._invalidate(client, "SSH transport ended")
+                self._invalidate(client, "SSH transport ended", reason="transport_ended")
         threading.Thread(target=wait,daemon=True,name="WinBoxOpenWrtDisconnect").start()
 
     def open_sftp(self, timeout=10, cancel_event=None):
@@ -516,11 +523,13 @@ class OpenWrtSshClient:
             raise
         return stdin, stdout, stderr, channel
 
-    def _invalidate(self, client, detail=""):
+    def _invalidate(self, client, detail="", *, reason="explicit_invalidate", **evidence):
         """淘汰发生故障的确切连接；旧线程不能关闭后来建立的连接。"""
         with self._lock:
             if self._client is not client:
                 return
+            self.connection_diagnostics.record("invalidate", transport=client.get_transport(),
+                reason=reason, invalidated=True, current_connection=True, **evidence)
             self._failure_detail = str(detail)
             self._client = None
             callback = self.connection_lost_callback
@@ -536,6 +545,7 @@ class OpenWrtSshClient:
         deadline = time.monotonic() + timeout
         lock, finished = threading.Lock(), threading.Event()
         state = {"abandoned": False, "stage": "channel_open"}
+        context = self.connection_diagnostics.context()
 
         def register(channel, stage):
             with lock:
@@ -627,9 +637,14 @@ class OpenWrtSshClient:
             reported.ssh_kind = kind
             reported.ssh_elapsed = max(0.0, time.monotonic() - (deadline - timeout))
             LOGGER.warning("SSH operation failed kind=%s stage=%s type=%s invalidated=%s",
-                           kind, stage, type(exc).__name__, fatal)
+                            kind, stage, type(exc).__name__, fatal)
+            self.connection_diagnostics.record("operation_failed", transport=client.get_transport(),
+                error=exc, kind=kind, stage=stage, invalidated=fatal,
+                isolate_failure=isolate_failure, liveness=reported.ssh_liveness,
+                elapsed_seconds=reported.ssh_elapsed, **context)
             if fatal:
-                self._invalidate(client, f"首次连接故障：{reported}")
+                self._invalidate(client, f"首次连接故障：{reported}", reason="channel_open_failure",
+                    error=exc, kind=kind, stage=stage, liveness=reported.ssh_liveness)
             if reported is not exc:
                 raise reported from exc
             raise
@@ -642,6 +657,9 @@ class OpenWrtSshClient:
             connecting = self._connecting_client
             self._connecting_client = None
             sftp, client = self._sftp, self._client
+            if client is not None:
+                self.connection_diagnostics.record("close", transport=client.get_transport(),
+                    reason="explicit_close", current_connection=True)
             self._sftp = self._client = None
             self._authenticated_settings = {}
         for resource in (connecting, sftp, client):
