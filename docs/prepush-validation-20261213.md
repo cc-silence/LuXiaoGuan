@@ -39,3 +39,31 @@ CI after a successful push. Windows 实机待复测; Debian 12, actual desktop a
 router acceptance remain unverified. Existing Debian 13 checks do not establish
 Debian 12 compatibility. Build reports separately record the exact package
 integrity, frozen source and startup results; no unperformed check is passed.
+
+## Local Linux delivery
+
+Source snapshot: 24de3a2 (five functional/preparation commits above origin/main).
+The build finished successfully using the existing locked Linux builder; its
+prior verified Linux staging directory was retired only after ZIP verification.
+
+- Archive: dist/LuXiaoGuan_v1.3.4_alpha_linux-x64_20261212_234007.zip.
+- Size: 86,722,121 bytes.
+- SHA256: f073db87755f57666af9edadc77774243d6e3b89eda84e0cf8edaa9eafff5b10.
+- Independent verify_archive and complete ZIP CRC checks passed (974 members).
+- 818 frozen project modules and the entrypoint match current source; update
+  ca_trust/checker also match the recorded build input identities.
+- Main executable and terminal library are x86-64 ELF with mode 0755; all member
+  permissions match the baseline. OpenSSL TLS plugin, libssl.so.3 and
+  libcrypto.so.3 are present.
+- All 129 native Linux updater checks passed in 10 modules without skips.
+  Frozen SSH dependency and six-page/settings offscreen startup checks passed.
+  Offscreen output has expected tray/window-mask plugin warnings.
+- This is a Debian 13 build. Debian 12, actual desktop and Windows acceptance
+  remain unverified. No binary upload or update channel change occurred.
+
+GitHub source push is currently blocked by authentication. Existing gh credentials
+return HTTP 401; the configured Git helper requires browser OAuth login, which
+did not finish during the bounded push attempt. No credentials, accounts, remotes
+or TLS-verification settings were changed. This host supports GnuTLS only, so
+the documented Linux fallback to the default Git TLS backend was used. Windows
+CI cannot be reported as passed before a successful push and CI result.
