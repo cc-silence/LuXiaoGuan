@@ -33,7 +33,7 @@ class LinuxReleaseLayoutTests(unittest.TestCase):
         values={layout.LAUNCHER:layout.SCRIPT,'LuXiaoGuan':elf_bytes(),'resources/base_library.zip':b'synthetic python archive',
                 'resources/libpython3.10.so.1.0':b'synthetic python runtime',
                 'bin/router_terminal/libroutermanager_terminal.so':elf_bytes(),
-                'themes/dark.qss':b'dark','themes/light.qss':b'light',
+                'bin/crack_password.txt':b'default-password\n','themes/dark.qss':b'dark','themes/light.qss':b'light',
                 'images/icons/app-router.png':b'icon','bin/tools/scripts/hcx_autocap.sh':b'#!/bin/sh\n',
                 'bin/tools/openwrt_base/base.zip':(Path(__file__).resolve().parents[1]/'tools/openwrt_base/base.zip').read_bytes()}
         for name,data in values.items():
@@ -53,6 +53,9 @@ class LinuxReleaseLayoutTests(unittest.TestCase):
             self.assertEqual(info.create_system,3)
             self.assertEqual(info.external_attr>>16,stat.S_IFREG|0o755)
             self.assertEqual(zipped.read('LuXiaoGuan/resources/base_library.zip'),b'synthetic python archive')
+            dictionary=zipped.getinfo('LuXiaoGuan/bin/crack_password.txt')
+            self.assertEqual(dictionary.external_attr>>16,stat.S_IFREG|0o644)
+            self.assertEqual(zipped.read(dictionary),b'default-password\n')
         payload=dict(platform='linux-x64',version=self.version,url='https://example.invalid/files/linux-x64/package.zip',notes='fixture',published_at='2026-10-28T12:00:00+08:00')
         catalog,objects,fields=artifacts(target,self.root/'objects',payload)
         self.assertEqual(sorted(catalog['files'],key=lambda r:r['path']),baseline['files'])
@@ -82,13 +85,19 @@ class LinuxReleaseLayoutTests(unittest.TestCase):
         with modes(),self.assertRaises(ValueError):layout.make_zip(self.package,self.root/'linux.zip',self.version)
         self.assertFalse((self.root/'linux.zip').exists())
 
+    def test_missing_default_dictionary_is_rejected_even_with_matching_baseline(self):
+        (self.package/'bin/crack_password.txt').unlink();self.baseline()
+        with modes(),self.assertRaisesRegex(ValueError,'required Linux release resource'):
+            layout.make_zip(self.package,self.root/'missing-dictionary.zip',self.version)
+        self.assertFalse((self.root/'missing-dictionary.zip').exists())
+
     def test_missing_private_interpreter_is_rejected(self):
         (self.package/'resources/libpython3.10.so.1.0').unlink();self.baseline()
         with modes(),self.assertRaises(ValueError):layout.verify_files(self.package,self.version)
 
     def test_tracked_assets_and_explicit_runtime_components_are_seeded(self):
         source=self.root/'source';source.mkdir();target=self.root/'assets';target.mkdir()
-        files={'bin/third_party_licenses/wpspin-MIT.txt':b'fixture MIT license','images/default.png':b'default','images/custom-secret.png':b'custom',
+        files={'bin/crack_password.txt':b'default-password\n','bin/third_party_licenses/wpspin-MIT.txt':b'fixture MIT license','images/default.png':b'default','images/custom-secret.png':b'custom',
                'config/settings.ini':b'private','bin/update_launcher/Windows.exe':b'MZ',
                'bin/router_terminal/libroutermanager_terminal.so':elf_bytes(),
                'bin/router_terminal/libvterm-LICENSE.txt':b'license',
@@ -100,8 +109,16 @@ class LinuxReleaseLayoutTests(unittest.TestCase):
         files.update(compatibility)
         for name,data in files.items():
             path=source/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
-        with patch.object(layout.subprocess,'check_output',return_value=b'bin/third_party_licenses/wpspin-MIT.txt\0images/default.png\0tools/scripts/hcx_autocap.sh\0tools/openwrt_base/base.zip\0tools/hc_offline_pack/SHA256SUMS.txt\0'):
+        tracked=b'bin/third_party_licenses/wpspin-MIT.txt\0images/default.png\0tools/scripts/hcx_autocap.sh\0tools/openwrt_base/base.zip\0tools/hc_offline_pack/SHA256SUMS.txt\0'
+        with patch.object(layout.subprocess,'check_output',return_value=tracked):
+            with self.assertRaisesRegex(ValueError,'version-controlled'):
+                layout.seed_assets(source,target)
+        with patch.object(layout.subprocess,'check_output',return_value=tracked+b'bin/crack_password.txt\0') as listed:
             layout.seed_assets(source,target)
+        self.assertIn('bin/crack_password.txt',listed.call_args.args[0])
+        self.assertEqual((target/'bin/crack_password.txt').read_bytes(),b'default-password\n')
+        if sys.platform!='win32':
+            self.assertEqual(stat.S_IMODE((target/'bin/crack_password.txt').stat().st_mode),0o644)
         for name,data in compatibility.items():
             self.assertEqual((target/name).read_bytes(),data)
         self.assertEqual((target/'bin/third_party_licenses/wpspin-MIT.txt').read_bytes(),b'fixture MIT license')

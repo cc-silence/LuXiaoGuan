@@ -1,4 +1,5 @@
 """Native admission and candidate retention must fail safely on any build host."""
+from contextlib import ExitStack, contextmanager
 import json
 from pathlib import Path
 import tempfile
@@ -37,6 +38,77 @@ class LinuxBuildAdmissionTests(unittest.TestCase):
                    platform='linux-x64',qt_version='6.3.2',sha256=builder.file_sha256(library),source_sha256={'source.cpp':'a'*64})
         library.with_suffix('.json').write_text(json.dumps(value),encoding='utf-8')
         return executable,library,value
+
+    @contextmanager
+    def system_fixture(self, *, virtual=False, base_prefix='/usr', qt_version='6.8.2'):
+        executable,library,value=self.native_fixture()
+        (self.root/'build/debian12/python-runtime/current.json').unlink()
+        value['qt_version']=qt_version
+        library.with_suffix('.json').write_text(json.dumps(value),encoding='utf-8')
+        selected=Path('/usr/bin/python3.13')
+        prefix=Path('/usr')
+        if virtual:
+            prefix=self.root/'.venv';(prefix/'bin').mkdir(parents=True)
+            (prefix/'bin/python3').symlink_to(selected)
+            selected=prefix/'bin/python3'
+            (prefix/'pyvenv.cfg').write_text('include-system-site-packages = true\n',encoding='utf-8')
+        report=dict(ready=True,host=dict(release=dict(ID='debian',VERSION_ID='13'),python=[3,13,5]),
+                    versions=dict(PySide6='6.8.2.1'))
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(builder,'inspect_runtime',return_value=report))
+            stack.enter_context(patch.object(builder.importlib.metadata,'version',return_value='6.20.0'))
+            stack.enter_context(patch.object(builder.sys,'executable',str(selected)))
+            stack.enter_context(patch.object(builder.sys,'_base_executable','/usr/bin/python3.13'))
+            stack.enter_context(patch.object(builder.sys,'base_prefix',base_prefix))
+            stack.enter_context(patch.object(builder.sys,'prefix',str(prefix)))
+            stack.enter_context(patch.object(builder.sys,'version_info',(3,13,5)))
+            stack.enter_context(patch('scripts.build_linux_terminal.source_inputs',return_value=value['source_sha256']))
+            stack.enter_context(patch.object(builder.subprocess,'check_output',return_value=b''))
+            yield value
+
+    def test_debian13_system_runtime_needs_no_private_pointer(self):
+        with self.system_fixture() as value:
+            result=builder.preflight(self.root)
+        self.assertEqual(result['qt_version'],'6.8.2')
+        self.assertEqual(result['build_profile'],'debian13-system')
+        self.assertEqual(result['terminal_sha256'],value['sha256'])
+        self.assertFalse(result['debian12_validated'])
+
+    def test_debian13_system_site_packages_virtual_environment_is_admitted(self):
+        with self.system_fixture(virtual=True):
+            self.assertEqual(builder.preflight(self.root)['build_profile'],'debian13-system')
+
+    def test_debian13_unverified_interpreter_prefix_is_rejected(self):
+        with self.system_fixture(base_prefix='/opt/unreviewed'):
+            with self.assertRaisesRegex(ValueError,'system interpreter'):
+                builder.preflight(self.root)
+
+    def test_debian13_virtual_environment_cannot_hide_system_dependencies(self):
+        with self.system_fixture(virtual=True):
+            (self.root/'.venv/pyvenv.cfg').write_text('include-system-site-packages = false\n',encoding='utf-8')
+            with self.assertRaisesRegex(ValueError,'must include system-site-packages'):
+                builder.preflight(self.root)
+
+    def test_debian13_terminal_must_match_selected_qt(self):
+        with self.system_fixture(qt_version='6.3.2'):
+            with self.assertRaisesRegex(ValueError,'matching native smoke evidence'):
+                builder.preflight(self.root)
+
+    def test_debian13_terminal_sources_must_match_smoke_evidence(self):
+        with self.system_fixture(),patch('scripts.build_linux_terminal.source_inputs',return_value={'changed.cpp':'b'*64}):
+            with self.assertRaisesRegex(ValueError,'terminal sources changed'):
+                builder.preflight(self.root)
+
+    def test_source_identity_includes_pending_sources_and_detects_changes(self):
+        (self.root/'RouterManager-linux.spec').write_text('# fixture\n',encoding='utf-8')
+        (self.root/'pending.py').write_text('value = 1\n',encoding='utf-8')
+        with patch.object(builder.subprocess,'check_output',return_value=b'main.py\0RouterManager-linux.spec\0pending.py\0') as listed:
+            before=builder.source_identity(self.root)
+            (self.root/'pending.py').write_text('value = 2\n',encoding='utf-8')
+            after=builder.source_identity(self.root)
+        self.assertNotEqual(before['pending.py'],after['pending.py'])
+        self.assertIn('--others',listed.call_args.args[0])
+        self.assertIn('--cached',listed.call_args.args[0])
 
     def test_native_provenance_must_match_current_terminal_bytes_and_sources(self):
         executable,library,value=self.native_fixture()

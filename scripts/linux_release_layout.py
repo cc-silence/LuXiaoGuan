@@ -20,7 +20,7 @@ from modules.platform_services.linux_recovery_launcher import LAUNCHER, SCRIPT, 
 
 REQUIRED_RUNTIME_FILES = frozenset((
     'LuXiaoGuan', 'resources/base_library.zip',
-    'bin/router_terminal/libroutermanager_terminal.so',
+    'bin/router_terminal/libroutermanager_terminal.so', 'bin/crack_password.txt',
     'themes/dark.qss', 'themes/light.qss', 'images/icons/app-router.png',
     'bin/tools/scripts/hcx_autocap.sh', 'bin/tools/openwrt_base/base.zip'))
 
@@ -228,11 +228,11 @@ def verify_builtin_base(path):
 def seed_assets(root, package):
     root = _directory(root); package = _directory(package)
     raw = subprocess.check_output(['git', '-C', str(root), 'ls-files', '-z', '--',
-                                   'images', 'themes', 'bin/openwrt_compatible', 'bin/hcx_compat', 'bin/third_party_licenses', 'tools'], timeout=15)
+                                   'images', 'themes', 'bin/crack_password.txt', 'bin/openwrt_compatible', 'bin/hcx_compat', 'bin/third_party_licenses', 'tools'], timeout=15)
     names = [name.decode('utf-8') for name in raw.split(b'\0') if name]
     names = [name for name in names if 'hc_offline_pack' not in Path(name).parts]
-    required_tools={'tools/scripts/hcx_autocap.sh','tools/openwrt_base/base.zip'}
-    if not required_tools.issubset(names):raise ValueError('Required bundled capture tools must be version-controlled')
+    required_assets={'bin/crack_password.txt','tools/scripts/hcx_autocap.sh','tools/openwrt_base/base.zip'}
+    if not required_assets.issubset(names):raise ValueError('Required bundled assets must be version-controlled')
     verify_builtin_base(root/'tools/openwrt_base/base.zip')
     names += ['bin/router_terminal/libroutermanager_terminal.so',
               'bin/router_terminal/libvterm-LICENSE.txt', 'bin/router_terminal/kodoterm-LICENSE.txt']

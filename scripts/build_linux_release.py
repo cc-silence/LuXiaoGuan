@@ -1,4 +1,4 @@
-"""Build a Debian-only candidate with private Python; never publish or install it."""
+"""Build a Debian-only candidate with a reviewed runtime; never publish or install it."""
 import argparse
 import ast
 from datetime import datetime, timezone
@@ -13,7 +13,7 @@ import uuid
 
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
-from scripts.linux_runtime_check import inspect_runtime, REVIEWED_QT_VERSION
+from scripts.linux_runtime_check import inspect_runtime, REVIEWED_QT_VERSION, SYSTEM_PYTHON, SYSTEM_QT_VERSION
 from scripts.linux_build_process import run_build
 from scripts.build_cleanup import locked_build
 from scripts.app_update_release import file_sha256
@@ -31,9 +31,9 @@ def application_version(root):
 
 def plan(root=ROOT):
     return dict(platform='linux-x64',version=application_version(root),format='onedir-unix-zip-candidate',
-                requires=['Debian 12 x86-64','verified private Python 3.10.22+',
+                requires=['Debian 12/13 x86-64','verified private Python 3.10.22+ or Debian 13 system Python 3.13',
                           'pinned application dependencies','PyInstaller 6.20.0',
-                          'native-smoke-verified terminal with Qt '+REVIEWED_QT_VERSION,'version-controlled assets'],
+                          'native-smoke-verified terminal with the selected runtime Qt','version-controlled assets'],
                 publication=False,system_installation=False,desktop_validated=False,
                 native_updater_enabled=False)
 
@@ -43,22 +43,45 @@ def preflight(root=ROOT):
     if not report.get('ready'):raise ValueError('Native build admission failed: '+'; '.join(report['errors']))
     if importlib.metadata.version('PyInstaller')!='6.20.0':
         raise ValueError('Use the reviewed PyInstaller 6.20.0 build dependency')
-    pointer=root/'build/debian12/python-runtime/current.json'
-    with pointer.open('rb') as source:raw=source.read(65537)
-    if len(raw)>65536:raise ValueError('Invalid private interpreter pointer')
-    record=json.loads(raw)
-    executable=Path(record['executable']).resolve()
-    private=root/'build/debian12/python-runtime'
-    if (record.get('status')!='private-runtime-verified' or not executable.is_relative_to(private)
-            or executable!=Path(sys.executable).resolve()):
-        raise ValueError('Run this builder with the verified private interpreter')
+    host=report.get('host',{})
+    system_profile=(host.get('release',{}).get('ID')=='debian'
+                    and host.get('release',{}).get('VERSION_ID')=='13'
+                    and tuple(host.get('python',[])[:2])==SYSTEM_PYTHON)
+    qt_version=REVIEWED_QT_VERSION
+    if system_profile:
+        system_executable=Path('/usr/bin/python3.13').resolve()
+        if (tuple(sys.version_info[:2])!=SYSTEM_PYTHON or Path(sys.base_prefix).resolve()!=Path('/usr')
+                or Path(sys.executable).resolve()!=system_executable
+                or Path(getattr(sys,'_base_executable',sys.executable)).resolve()!=system_executable):
+            raise ValueError('Run this builder with the Debian 13 system interpreter or its system-site-packages virtual environment')
+        if Path(sys.prefix).resolve()!=Path(sys.base_prefix).resolve():
+            configuration=Path(sys.prefix)/'pyvenv.cfg'
+            if configuration.is_symlink() or not configuration.is_file() or configuration.stat().st_size>65536:
+                raise ValueError('Invalid system-site-packages virtual environment')
+            settings={key.strip().lower():value.strip().lower() for line in configuration.read_text(encoding='utf-8').splitlines()
+                      if '=' in line for key,value in [line.split('=',1)]}
+            if settings.get('include-system-site-packages')!='true':
+                raise ValueError('The Debian 13 build virtual environment must include system-site-packages')
+        if '.'.join(str(report.get('versions',{}).get('PySide6','')).split('.')[:3])!=SYSTEM_QT_VERSION:
+            raise ValueError('The Debian 13 system Qt dependency was not verified')
+        qt_version=SYSTEM_QT_VERSION
+    else:
+        pointer=root/'build/debian12/python-runtime/current.json'
+        with pointer.open('rb') as source:raw=source.read(65537)
+        if len(raw)>65536:raise ValueError('Invalid private interpreter pointer')
+        record=json.loads(raw)
+        executable=Path(record['executable']).resolve()
+        private=root/'build/debian12/python-runtime'
+        if (record.get('status')!='private-runtime-verified' or not executable.is_relative_to(private)
+                or executable!=Path(sys.executable).resolve()):
+            raise ValueError('Run this builder with the verified private interpreter')
     library=validate_linux_library(root/'bin/router_terminal/libroutermanager_terminal.so')
     with library.with_suffix('.json').open('rb') as source:raw=source.read(1024*1024+1)
     if len(raw)>1024*1024:raise ValueError('Terminal provenance exceeds its limit')
     terminal=json.loads(raw)
     if (terminal.get('status')!='installed-and-native-smoke-verified'
             or terminal.get('native_smoke_passed') is not True
-            or terminal.get('platform')!='linux-x64' or terminal.get('qt_version')!=REVIEWED_QT_VERSION
+            or terminal.get('platform')!='linux-x64' or terminal.get('qt_version')!=qt_version
             or terminal.get('sha256')!=file_sha256(library)):
         raise ValueError('The terminal lacks matching native smoke evidence')
     from scripts.build_linux_terminal import source_inputs
@@ -69,7 +92,9 @@ def preflight(root=ROOT):
     pending=subprocess.check_output(['git','-C',str(root),'ls-files','--others','--exclude-standard',
                                      '--','images','themes','bin/openwrt_compatible','tools'],timeout=15)
     if pending:raise ValueError('Version-control intended release assets before building')
-    return dict(runtime=report,terminal_sha256=terminal['sha256'])
+    return dict(runtime=report,terminal_sha256=terminal['sha256'],qt_version=qt_version,
+                build_profile='debian13-system' if system_profile else 'debian12-private',
+                debian12_validated=False)
 
 
 def environment(home=None):
@@ -83,6 +108,23 @@ def environment(home=None):
     return value
 
 
+def source_identity(root):
+    """Hash tracked and pending application sources, including the exact entrypoint."""
+    raw=subprocess.check_output(['git','-C',str(root),'ls-files','--cached','--others','--exclude-standard','-z',
+                                 '--','*.py','*.spec','requirements*.txt','bin/crack_password.txt'],timeout=15)
+    names=sorted({name.decode('utf-8') for name in raw.split(b'\0') if name})
+    if 'main.py' not in names or 'RouterManager-linux.spec' not in names:
+        raise ValueError('The build source identity is incomplete')
+    result={}
+    for name in names:
+        path=root/name
+        if (Path(name).is_absolute() or '..' in Path(name).parts
+                or any(layout.linked(p) for p in (path,*path.parents)) or not path.is_file()):
+            raise ValueError('Invalid build source identity member')
+        result[name]=file_sha256(path)
+    return result
+
+
 @locked_build
 def build_candidate():
     admission=preflight()
@@ -93,8 +135,7 @@ def build_candidate():
         raise ValueError('Linked or escaped Linux build stage')
     stage.mkdir(parents=True)
     report=dict(plan(),status='building',admission=admission,stage=str(stage))
-    inputs={p.relative_to(ROOT).as_posix():file_sha256(p) for p in
-            [ROOT/'main.py',ROOT/'RouterManager-linux.spec',ROOT/'docs/debian12-source-sync.json']}
+    inputs=source_identity(ROOT)
     try:
         run_build([sys.executable,'-m','PyInstaller','--clean','--noconfirm',
                    '--distpath',str(stage/'dist'),'--workpath',str(stage/'pyinstaller'),
@@ -120,7 +161,7 @@ def build_candidate():
             env=environment(Path(temporary))
             run_build([str(package/'LuXiaoGuan'),'--smoke-test-ssh-dependencies'],stage,'ssh-smoke',60,env)
             run_build([str(package/'LuXiaoGuan'),'--smoke-test'],stage,'gui-smoke',90,env)
-        if any(file_sha256(ROOT/name)!=sha for name,sha in inputs.items()):
+        if source_identity(ROOT)!=inputs:
             raise ValueError('Build identity inputs changed while freezing')
         report.update(verify_frozen_sources(package/'LuXiaoGuan',ROOT))
         report.update(verify_frozen_entrypoint(package/'LuXiaoGuan',ROOT/'main.py'))

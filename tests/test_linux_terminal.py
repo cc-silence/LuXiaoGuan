@@ -1,5 +1,7 @@
 """Platform selection, native admission, and failure-before-replacement regressions."""
 from pathlib import Path
+import os
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -81,6 +83,22 @@ class NativeTerminalBuildTests(unittest.TestCase):
 
 
 class NativeCompilerCleanupTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "Requires a native POSIX child")
+    def test_build_child_uses_safe_permissions_without_changing_parent_umask(self):
+        with tempfile.TemporaryDirectory() as folder:
+            stage = Path(folder)
+            previous = os.umask(0o002)
+            try:
+                builder.run_build([sys.executable, "-c",
+                    "from pathlib import Path; Path('owned').mkdir(); Path('owned/file').write_bytes(b'fixture')"],
+                    stage, "permissions", 10)
+                inherited = os.umask(previous)
+            finally:
+                os.umask(previous)
+            self.assertEqual(inherited, 0o002)
+            self.assertEqual((stage / "owned").stat().st_mode & 0o777, 0o755)
+            self.assertEqual((stage / "owned/file").stat().st_mode & 0o777, 0o644)
+
     def test_timeout_reaps_group_even_if_cmake_parent_exits_first(self):
         import signal
         import subprocess

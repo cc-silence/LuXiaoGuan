@@ -25,7 +25,8 @@ def _stop_group(process):
 def run_build(command, stage, name, timeout, env=None):
     with (stage / (name + ".log")).open("wb") as log:
         process = subprocess.Popen(command, cwd=stage, env=env, stdout=log,
-                                   stderr=subprocess.STDOUT, start_new_session=True)
+                                   # Build children must not inherit a group-writable login umask.
+                                   stderr=subprocess.STDOUT, start_new_session=True, umask=0o022)
         try:
             code = process.wait(timeout=timeout)
         except BaseException:
