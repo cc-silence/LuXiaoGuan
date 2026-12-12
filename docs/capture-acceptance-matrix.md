@@ -1,5 +1,32 @@
 # 抓包验收矩阵
 
+## 2026-12-12 Relocation missing exit status
+
+Missing SSH exit status now reaches the existing transport reconnect verification
+instead of being treated as a definitive command execution failure. Cancellation,
+timeout, identity and rollback guards remain; stage submission is never retried.
+Offline Lua and command-boundary checks cover the reported failure shape.
+Windows 实机待复测; Debian 12 and router acceptance pending.
+See [evidence and scope](relocation-missing-exit-status-20261212.md).
+
+## 2026-12-12 Missing local dependency resources
+
+Valid signed receipts with absent resource directories now permit the existing
+installation source chain to continue. Common/capture and opkg/apk signed
+fixtures cover the preflight; integrity, permission and cancellation errors
+still stop. Router commands and download route policies are unchanged.
+Windows 实机待复测; Debian 12 and router acceptance pending.
+See [scope and evidence](missing-local-bundle-fallback-20261212.md).
+
+## 2026-12-12 Download and disconnect observations (CAP-03/04)
+
+Added bounded download-route and SSH lifecycle evidence to scoped feedback ZIPs.
+No command, retry, timeout or relocation policy changes. The old feedback proves
+two relocation rollbacks coincided with lost transports; the termination cause
+remains unknown. Focused offline checks and actual ZIP privacy/export checks are
+covered; Windows 实机待复测, Debian 12 and router acceptance pending.
+See [scope and validation limits](connection-download-diagnostics-20261212.md).
+
 ## 2026-12-12 opkg optional provider follow-up
 
 UPnP virtual dependencies now consider all explicitly declared providers and reuse
