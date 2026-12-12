@@ -5,7 +5,7 @@ The owner's request to publish includes validation, upload, channel switching an
 ## Destinations
 
 - Software full ZIP: identical bytes on Cloudflare and https://github.com/luxiaoguan-ui/luxiaoguan-publish .
-- New offline common/capture ZIPs: GitHub only. Keep every pre-existing Cloudflare offline object and channel unchanged for old applications.
+- Offline common/capture ZIPs and signed notices: GitHub only, retaining the current bundle per kind. The owner authorized retirement and removal of legacy Cloudflare offline archives, signatures and channels on 2026-12-12; they are no longer protected retention resources.
 - No application source, user configuration, test credentials or publisher credentials belong in the public release repository.
 - GitHub public alpha assets are permitted, but the application must request only stable notices without a testing code. A valid code enables the signed alpha notice. The code is never sent to GitHub or its asset CDN.
 
@@ -25,17 +25,17 @@ Run from RouterManager_python with the pinned .venv interpreter. Read project AG
 Use `--channel stable` only for a stable version requested by the owner. Dependency-only publication does not require rebuilding unchanged dependency catalogs, but must verify actual ZIP/report/coverage and signed minimum application version. Never weaken a compatibility floor.
 
 3. The coordinator verifies the dedicated publishing account/repository, uploads immutable files, anonymously hashes all public bytes and then switches the small signed channel notice. Software uses exactly the same signed notice on both hosts, containing a signed GitHub mirror. Channel notices are release assets on the `update-channels` tag. Immutable software tags are `app-<platform>-<version>`; offline tags include kind and full SHA256.
-4. Validate current installed/previous clients against the new signed contract. Check no-code stays stable, wrong code fails, valid code offers alpha, proxy failure reaches GitHub direct, and the downloaded bytes match. Preserve all old Cloudflare offline objects and signed notices; the coordinator and retention policy protect them.
+4. Check the signed update contract: no-code stays stable, wrong code fails, valid code offers alpha, proxy failure reaches GitHub direct, and downloaded bytes match. Desktop and native functional acceptance on Windows and Linux belongs to the owner; agent-run desktop acceptance is not a packaging or publication prerequisite. Record only checks actually performed. Legacy Cloudflare offline resources may be retired under the owner authorization above.
 5. Record public URLs, versions, sizes, hashes, test scope and any unverified platform limitations. Receipts live under build/publishing. Offline publication refreshes docs/offline-packages/support.json and support.txt automatically.
 
 ## Failure handling
 
 Never call a one-host result complete. Keep the existing receipt and reconcile the signed channel and immutable bytes before retrying. The publisher lock prevents concurrent local publication. GitHub immutable assets must match their existing digest; mismatches stop rather than overwrite. Mutable channel assets are backed up before replacement. TLS/signature/hash failures remain terminal.
 
-Cloudflare is limited to 1,000,000,000 peak bytes by project policy, including protected legacy resources. Insufficient space must not cause deletion of old offline bundles, stable software or another platform's active release. Existing alpha maintenance/recovery rules apply only to its own slot.
+Cloudflare is limited to 1,000,000,000 peak bytes by project policy, including the protected software compatibility bridge. Insufficient space must not cause deletion of stable software, the protected bridge or another platform's active release. Legacy offline resources may be removed under the owner authorization above. Existing alpha maintenance/recovery rules apply only to its own slot.
 
 GitHub publisher authorization is isolated in the Windows credential vault. Source Git remotes and accounts are unchanged. Do not run gh auth setup-git. The public release repo is initialized with a release-only README when empty; application source stays in its existing repository.
 
-Windows publication must pass frozen package smoke checks. Debian 12 x86-64 publication additionally requires its native desktop acceptance. Shared transport tests on Windows are not Debian native validation.
+The owner confirmed on 2026-12-12 that Windows and Linux desktop/native functional acceptance is their responsibility and must not block requested packaging or publication on agent-run acceptance markers. Retain structural package checks, source identity, platform and architecture checks, Linux ELF and permission checks, signatures, hashes and public-byte verification. Never invent acceptance results or set acceptance markers to true without evidence; shared Windows transport tests are not Debian native validation.
 
 Offline bundle checks/downloads keep the existing user-selected proxy/direct channels. The software CF-proxy-to-GitHub-direct policy must not silently disable offline download proxy settings.

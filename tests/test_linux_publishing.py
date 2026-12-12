@@ -37,10 +37,18 @@ class LinuxPublishingTests(unittest.TestCase):
         self.assertEqual(release.version,self.version);self.assertEqual(objects,{})
         self.assertEqual(payload["delivery_mode"],"full-package");self.assertEqual(release.catalog_url,"")
         self.assertNotIn("catalog_url",payload)
-    def test_no_native_acceptance_or_modified_archive_cannot_be_prepared(self):
-        self.data['desktop_validated']=False;self.descriptor.write_text(json.dumps(self.data),encoding='utf-8')
-        with self.assertRaisesRegex(ValueError,'native desktop acceptance'):self.prepare()
-        self.data['desktop_validated']=True;self.descriptor.write_text(json.dumps(self.data),encoding='utf-8')
+    def test_owner_acceptance_markers_are_not_publication_prerequisites(self):
+        for markers in ({}, {'native_validated': False, 'desktop_validated': False}):
+            with self.subTest(markers=markers):
+                descriptor = {key: value for key, value in self.data.items()
+                              if key not in ('native_validated', 'desktop_validated')}
+                descriptor.update(markers)
+                self.descriptor.write_text(json.dumps(descriptor), encoding='utf-8')
+                _, manifest, payload, _ = self.prepare()
+                release = verify_manifest(manifest.read_bytes(), PUBLIC, expected_platform='linux-x64')
+                self.assertEqual(release.version, self.version)
+                self.assertEqual(payload['platform'], 'linux-x64')
+    def test_modified_archive_cannot_be_prepared(self):
         with self.archive.open('ab') as output:output.write(b'changed')
         with self.assertRaisesRegex(ValueError,'release descriptor'):self.prepare()
     def test_formal_linux_release_only_switches_linux_formal_slot_after_download_check(self):
