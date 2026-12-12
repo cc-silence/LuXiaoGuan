@@ -11,6 +11,15 @@ from .manifest import MAX_MANIFEST_BYTES, https_url, verify_manifest, version_ke
 from .trust import PUBLIC_KEY
 from modules.platform_services.app_update_support import package_unavailable_reason, require_package_platform
 from .diagnostics import record, endpoint_host, exception_chain, begin_operation, response_trace, route_identity
+from .ca_trust import qt_configuration
+
+
+def _reply_header(reply, name):
+    """Read a reply header on PySide6 6.3 (needs bytes) and 6.8 (needs str)."""
+    try:
+        return bytes(reply.rawHeader(name))
+    except TypeError:
+        return bytes(reply.rawHeader(name.encode("ascii")))
 
 
 class UpdateChecker(QObject):
@@ -74,6 +83,7 @@ class UpdateChecker(QObject):
         self._github_channel = ""
         self._github_alpha_candidate = None
         self._route_failures = []
+        self._ssl_configuration = None
         begin_operation("check", self.current_version)
         record("check_started", version=self.current_version, manual=manual, testing=bool(self.test_code))
         try:
@@ -102,6 +112,7 @@ class UpdateChecker(QObject):
                 self._channels = list(allowed_channels(None, "proxy" if mode != "direct" else "direct"))
             if not self._channels:
                 raise ValueError("\u672a\u914d\u7f6e\u53ef\u7528\u7684\u4ee3\u7406\u3002")
+            self._ssl_configuration = qt_configuration()
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             record("check_configuration_failed", error_type=type(exc).__name__, chain=exception_chain(exc))
             from .failure_codes import failure_text
@@ -161,6 +172,8 @@ class UpdateChecker(QObject):
         request.setAttribute(QNetworkRequest.RedirectPolicyAttribute, QNetworkRequest.ManualRedirectPolicy)
         request.setMaximumRedirectsAllowed(3)
         request.setTransferTimeout(self.TIMEOUT_MS)
+        if self._ssl_configuration is not None:
+            request.setSslConfiguration(self._ssl_configuration)
         self._data.clear()
         self._error = ""
         self._reply = self._manager.get(request)
@@ -191,11 +204,11 @@ class UpdateChecker(QObject):
         self._reply = None
         status = reply.attribute(QNetworkRequest.HttpStatusCodeAttribute)
         error = reply.error()
-        publishing = bytes(reply.rawHeader(b"X-RouterManager-Release-State")) == b"publishing"
-        location = bytes(reply.rawHeader(b"Location")).decode('latin-1') if status in {301,302,303,307,308} else ''
+        publishing = _reply_header(reply, "X-RouterManager-Release-State") == b"publishing"
+        location = _reply_header(reply, "Location").decode('latin-1') if status in {301,302,303,307,308} else ''
         record("request_finished", stage=self._stage, route=getattr(self,"_route_name","unknown"),
                host=endpoint_host(getattr(self,"_url","")), status=status, qt_error=str(error),
-               cf_ray=response_trace(reply.rawHeader(b"CF-Ray")),
+               cf_ray=response_trace(_reply_header(reply, "CF-Ray")),
                received=len(getattr(self,"_data",b"")),
                elapsed_ms=round((time.monotonic()-getattr(self,"_request_started_at",time.monotonic()))*1000))
         reply.deleteLater()
@@ -320,6 +333,7 @@ class UpdateChecker(QObject):
         self._package_platform = ""
         self._github_channel = ""
         self._github_alpha_candidate = None
+        self._ssl_configuration = None
         self.activityChanged.emit()
 
     def _finish(self, release=None, error=""):

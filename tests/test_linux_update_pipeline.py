@@ -111,6 +111,7 @@ class LinuxPipelineTests(LinuxInstallFixture,unittest.TestCase):
             with cache_lock(stage.parent) as acquired:self.assertTrue(acquired)
             events.append(stage)
         with self.io_model(),patch.object(download,'PUBLIC_KEY',fixtures.PUBLIC),patch.object(download,'prepare_helper',side_effect=prepared),patch.object(cache,'prune_completed'),patch.object(download.requests,'Session') as session:
+            session.return_value.__enter__.return_value.verify=True
             session.return_value.__enter__.return_value.get.side_effect=lambda url,**kw:Response(blobs[url.rsplit('/',1)[1][:-2]])
             plan=planner.make_plan(self.root,request.catalog);download.download(request,plan)
             self.assertEqual(len(events),1)
@@ -120,6 +121,7 @@ class LinuxPipelineTests(LinuxInstallFixture,unittest.TestCase):
         request,blobs=self.download_fixture()
         from modules.app_update_services import linux_update_jobs as jobs
         with self.io_model(),patch.object(download,'PUBLIC_KEY',fixtures.PUBLIC),patch.object(cache,'prune_completed'),patch.object(download.requests,'Session') as session,patch.object(sys,'frozen',True,create=True),patch.object(sys,'executable',str(self.root/'LuXiaoGuan')):
+            session.return_value.__enter__.return_value.verify=True
             session.return_value.__enter__.return_value.get.side_effect=lambda url,**kw:Response(blobs[url.rsplit('/',1)[1][:-2]])
             plan=planner.make_plan(self.root,request.catalog);download.download(request,plan)
             _,path=jobs.arm_job(self.root,plan['stage'])
@@ -136,6 +138,7 @@ class LinuxPipelineTests(LinuxInstallFixture,unittest.TestCase):
             if len(calls)==1:raise download.requests.ConnectionError('fixture')
             return Response(blobs[url.rsplit('/',1)[1][:-2]])
         with self.io_model(),patch.object(download,'PUBLIC_KEY',fixtures.PUBLIC),patch.object(download,'prepare_helper'),patch.object(cache,'prune_completed'),patch.object(download.requests,'Session') as session:
+            session.return_value.__enter__.return_value.verify=True
             session.return_value.__enter__.return_value.get.side_effect=receive
             plan=planner.make_plan(self.root,request.catalog);download.download(request,plan)
         self.assertEqual(calls[0],calls[1]);self.assertEqual(len(calls),len(plan['files'])+1)
@@ -157,6 +160,7 @@ class LinuxPipelineTests(LinuxInstallFixture,unittest.TestCase):
                 result.status_code=206;result.headers={'Content-Range':f'bytes {offset}-{len(data)-1}/{len(data)}'}
             return result
         with self.io_model(),patch.object(download,'PUBLIC_KEY',fixtures.PUBLIC),patch.object(download,'prepare_helper') as prepare,patch.object(cache,'prune_completed'),patch.object(download.requests,'Session') as session:
+            session.return_value.__enter__.return_value.verify=True
             session.return_value.__enter__.return_value.get.side_effect=receive
             plan=planner.make_plan(self.root,request.catalog)
             with self.assertRaises(RuntimeError):download.download(request,plan)
@@ -175,6 +179,7 @@ class LinuxPipelineTests(LinuxInstallFixture,unittest.TestCase):
         self.write(stage/'linux-download.json',canonical(intent),0o600)
         partial=stage/intent['partials'][0];self.write(partial,b'interrupted bytes',0o600)
         with self.io_model(),patch.object(download,'PUBLIC_KEY',fixtures.PUBLIC),patch.object(download,'prepare_helper'),patch.object(cache,'prune_completed'),patch.object(download.requests,'Session') as session:
+            session.return_value.__enter__.return_value.verify=True
             session.return_value.__enter__.return_value.get.side_effect=lambda url,**kw:Response(blobs[url.rsplit('/',1)[1][:-2]])
             plan=planner.make_plan(self.root,request.catalog);download.download(request,plan)
         self.assertFalse(partial.exists());self.assertFalse((stage/'linux-download.json').exists())
@@ -182,6 +187,7 @@ class LinuxPipelineTests(LinuxInstallFixture,unittest.TestCase):
     def test_corrupt_network_body_cannot_prepare_or_publish_payload(self):
         request,blobs=self.download_fixture()
         with self.io_model(),patch.object(download,'PUBLIC_KEY',fixtures.PUBLIC),patch.object(download,'prepare_helper') as prepare,patch.object(cache,'prune_completed'),patch.object(download.requests,'Session') as session:
+            session.return_value.__enter__.return_value.verify=True
             session.return_value.__enter__.return_value.get.side_effect=lambda url,**kw:Response(b'Z'*len(blobs[url.rsplit('/',1)[1][:-2]]))
             plan=planner.make_plan(self.root,request.catalog)
             with self.assertRaises((ValueError,zlib.error)):download.download(request,plan)
@@ -191,6 +197,7 @@ class LinuxPipelineTests(LinuxInstallFixture,unittest.TestCase):
     def test_cancellation_during_stream_does_not_prepare_installation(self):
         request,blobs=self.download_fixture();request.progress.emit.side_effect=lambda *args:request.cancel_event.set()
         with self.io_model(),patch.object(download,'PUBLIC_KEY',fixtures.PUBLIC),patch.object(download,'prepare_helper') as prepare,patch.object(cache,'prune_completed'),patch.object(download.requests,'Session') as session:
+            session.return_value.__enter__.return_value.verify=True
             session.return_value.__enter__.return_value.get.side_effect=lambda url,**kw:Response(blobs[url.rsplit('/',1)[1][:-2]])
             plan=planner.make_plan(self.root,request.catalog)
             with self.assertRaises(InterruptedError):download.download(request,plan)

@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import Mock, MagicMock, patch
 from modules.app_update_services.sources import *
 from modules.platform_services.app_update_support import require_package_platform
+from tests import has_request_header, request_header
 
 class SourceTests(unittest.TestCase):
     def test_no_code_never_selects_alpha(self):
@@ -89,13 +90,13 @@ class CheckerSourceTests(unittest.TestCase):
     def test_without_code_does_not_request_alpha_or_send_code(self):
         requests=self.check_request('',[])
         self.assertEqual(requests[0].url().toString(),app_manifest(require_package_platform()))
-        self.assertFalse(requests[0].hasRawHeader(b'X-RouterManager-Test-Code'))
+        self.assertFalse(has_request_header(requests[0],'X-RouterManager-Test-Code'))
 
     def test_code_sent_only_to_cf_even_after_failover(self):
         requests=self.check_request('unit-test-code',[NetworkChannel('http_proxy','test','http://127.0.0.1:8080')])
-        self.assertEqual(bytes(requests[0].rawHeader(b'X-RouterManager-Test-Code')),b'unit-test-code')
+        self.assertEqual(request_header(requests[0],'X-RouterManager-Test-Code'),b'unit-test-code')
         self.assertEqual(requests[1].url().toString(),app_manifest(require_package_platform(),True))
-        self.assertFalse(requests[1].hasRawHeader(b'X-RouterManager-Test-Code'))
+        self.assertFalse(has_request_header(requests[1],'X-RouterManager-Test-Code'))
 
 
 class PublisherBoundaryTests(unittest.TestCase):

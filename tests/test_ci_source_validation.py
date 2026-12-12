@@ -60,3 +60,23 @@ class SourceValidationTests(unittest.TestCase):
                 else:
                     with self.assertRaises(ValueError):
                         checker.check_audit(report)
+
+    def test_update_tls_skips_are_bounded_and_windows_only(self):
+        (self.root / "tests").mkdir()
+        (self.root / "tests/test_update_tls.py").touch()
+        report = self.root / "summary.json"
+        for platform, skipped, accepted in (("win32", 3, True), ("win32", 4, False), ("linux", 3, False)):
+            with self.subTest(platform=platform, skipped=skipped):
+                with patch("sys.platform", platform):
+                    policy = runpy.run_path(str(Path(checker.__file__)))
+                report.write_text(json.dumps({"modules": [{
+                    "module": "tests.test_update_tls", "status": "passed",
+                    "tests": 4, "skipped": skipped}]}), encoding="utf-8")
+                with patch.object(checker, "ROOT", self.root), \
+                     patch.object(checker, "ALLOWED_SKIPS", policy["ALLOWED_SKIPS"]), \
+                     contextlib.redirect_stdout(io.StringIO()):
+                    if accepted:
+                        checker.check_audit(report)
+                    else:
+                        with self.assertRaises(ValueError):
+                            checker.check_audit(report)

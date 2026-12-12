@@ -52,5 +52,20 @@ class RouteFailureTests(unittest.TestCase):
                 self.assertEqual(checker._finish.called,not retry)
                 reply.deleteLater.assert_called_once()
 
+    def test_reply_headers_work_with_each_pyside_header_signature(self):
+        from modules.app_update_services.checker import _reply_header
+        class StrOnly:
+            def rawHeader(self, name):
+                if not isinstance(name, str):
+                    raise TypeError("str required")
+                return b"publishing"
+        class BytesOnly:
+            def rawHeader(self, name):
+                if not isinstance(name, (bytes, bytearray)):
+                    raise TypeError("bytes required")
+                return b"publishing"
+        for reply in (StrOnly(), BytesOnly()):
+            self.assertEqual(_reply_header(reply, "X-RouterManager-Release-State"), b"publishing")
+
 
 if __name__=="__main__": unittest.main()

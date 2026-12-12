@@ -169,6 +169,7 @@ class FullPackageDownloadTests(LinuxInstallFixture,unittest.TestCase):
         stack.enter_context(patch('modules.app_update_services.linux_update_cache.prune_completed'))
         self.helper=stack.enter_context(patch.object(transfer,'prepare_helper'))
         session=stack.enter_context(patch('requests.Session')).return_value.__enter__.return_value
+        session.verify=True
         self.worker=NS(root=self.root,manifest=b'signed-fixture',cancel_event=threading.Event(),
                        channels=[NS(name='direct',proxy_url='')],progress=Mock())
         return session

@@ -5,6 +5,7 @@ import re
 import shutil
 import time
 from .locations import CACHE_DIRECTORY,cache_lock,validate_stage
+from .ca_trust import session_trust
 from .manifest import canonical,verify_manifest
 from .trust import PUBLIC_KEY
 from .linux_full_package import inventory
@@ -83,7 +84,7 @@ def _receive(worker,release,staged,check):
                             storage=RootedPartial(staged,'package.zip'))
     if partial.prepare():return
     if not channels:raise ValueError('No Linux update network route')
-    with requests.Session() as session,ProxyBridgePool() as bridges:
+    with requests.Session() as session,session_trust(session),ProxyBridgePool() as bridges:
         session.trust_env=False
         for index,channel in enumerate(channels):
             check()

@@ -11,6 +11,7 @@ from PySide6.QtCore import QThread, Signal
 from .planner import make_plan, preview_plan, sha256_file
 from .manifest import canonical
 from .diagnostics import record, endpoint_host, exception_chain, begin_operation, response_trace, route_identity
+from .ca_trust import session_trust
 
 
 def unpack_blob(source,target,entry,cancel=lambda:False):
@@ -134,7 +135,7 @@ class UpdateTransfer(QThread):
             channels=allowed_channels(None,"direct" if mode=="direct" else "proxy")
         if not channels: raise ValueError("No update network route")
         done=0; total=plan["download_bytes"]
-        with requests.Session() as session, ProxyBridgePool() as bridges:
+        with requests.Session() as session, session_trust(session), ProxyBridgePool() as bridges:
             session.trust_env=False
             for entry in plan["files"]:
                 if self.cancel_event.is_set(): raise InterruptedError()

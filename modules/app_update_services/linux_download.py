@@ -11,6 +11,7 @@ from modules.platform_services.linux_update_files import RootedFiles
 from modules.platform_services.linux_partial_file import RootedPartial
 from modules.resumable_download import PartialDownload
 from modules.platform_services.linux_update_install import prepare_helper
+from .ca_trust import session_trust
 from .linux_install_plan import byte_state
 from .manifest import verify_manifest, canonical
 from .catalog import parse_catalog
@@ -101,7 +102,7 @@ def download(worker,plan):
                     if staged.state(name) is not None:raise ValueError('Unowned compressed partial download')
             staged.write_json('linux-download.json',intent,2*1024*1024)
             done=0;total=plan['download_bytes'];base=release.catalog_url.split('/catalog/')[0]
-            with requests.Session() as session,ProxyBridgePool() as bridges:
+            with requests.Session() as session,session_trust(session),ProxyBridgePool() as bridges:
                 session.trust_env=False
                 for entry in plan['files']:
                     def check():

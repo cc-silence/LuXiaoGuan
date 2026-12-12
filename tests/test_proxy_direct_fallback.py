@@ -187,6 +187,7 @@ class UpdateFileFallbackTests(unittest.TestCase):
         manifest = fixture.signed(payload)
         release = verify_manifest(manifest, fixture.PUBLIC)
         session = MagicMock()
+        session.verify = True
         session.__enter__.return_value = session
         response = MagicMock()
         response.__enter__.return_value = response

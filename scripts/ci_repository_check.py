@@ -21,6 +21,8 @@ if sys.platform == "win32":
     ALLOWED_SKIPS["tests.test_linux_release_layout"] = 1
     ALLOWED_SKIPS["tests.test_linux_user_install"] = 5
     ALLOWED_SKIPS["tests.test_linux_update_handoff"] = 3
+    # This module exercises Linux-only update trust using real loopback TLS.
+    ALLOWED_SKIPS["tests.test_update_tls"] = 3
 
 
 def tracked_paths():
