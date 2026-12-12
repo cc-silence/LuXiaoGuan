@@ -107,9 +107,21 @@ class SignalRuntimeTests(unittest.TestCase):
 
 
 class ScanBudgetTests(unittest.TestCase):
+    def test_missing_exit_status_uses_connection_evidence(self):
+        for connected, expected in ((False, 'disconnected'), (True, 'transport'), (None, 'transport')):
+            for exit_code in (-1, 1):
+                with self.subTest(connected=connected, exit_code=exit_code):
+                    runner = SimpleNamespace(run=Mock(return_value=RemoteCommandResult('status', exit_code)),
+                                             ssh_client=SimpleNamespace(connected=connected))
+                    with self.assertRaises(SignalError) as caught:
+                        RouterSignalManager(runner)._execute('status', 'command', 8, threading.Event())
+                    self.assertEqual(caught.exception.code, expected if exit_code == -1 else 'execution')
+
     def test_timeout_classification(self):
         for result, code in ((RemoteCommandResult("scan", -1, timed_out=True), "timeout"),
                              (RemoteCommandResult("scan", -1, cancelled=True, timed_out=True), "cancelled"),
+                             (RemoteCommandResult("scan", -1, timed_out=True, failure_stage='read_channel'), "timeout"),
+                             (RemoteCommandResult("scan", -1, cancelled=True, failure_stage='read_channel'), "cancelled"),
                              (RemoteCommandResult("scan", 1), "execution")):
             manager = RouterSignalManager(SimpleNamespace(run=Mock(return_value=result)))
             with self.assertRaises(SignalError) as caught:

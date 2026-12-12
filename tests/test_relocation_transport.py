@@ -10,6 +10,7 @@ from modules.capture_services.openwrt.relocation_manager import RelocationManage
 from modules.capture_services.openwrt.relocation_connection import RelocationConnection
 from modules.capture_services.openwrt.signal_manager import SignalError
 from modules.capture_services.openwrt.operation_diagnostics import OperationDiagnostics
+from modules.capture_services.openwrt.command_runner import RemoteCommandResult
 
 
 class FastEvent(threading.Event):
@@ -68,6 +69,38 @@ class RelocationTransportTests(unittest.TestCase):
         self.factory.assert_called_once_with(dict(host='router',port=22,user='root'),'secret','pinned')
         self.assertEqual(self.channel.lua_bin,self.wireless.signal._lua_bin)
         self.assertFalse(self.channel.password);self.assertIsNone(self.manager._reconnect)
+
+    def test_missing_status_exit_reconnects_through_real_command_classifier(self):
+        original_run = self.device.run
+        failures = []
+        self.device.ssh_client = self.channel.ssh
+        def run(name, command, **kwargs):
+            if name == 'wireless_setup_move_status' and not failures:
+                failures.append(name)
+                self.channel.disconnect()
+                return RemoteCommandResult(name, -1)
+            return original_run(name, command, **kwargs)
+        self.device.run = run
+        result = self.apply()
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(result['macs'], 2)
+        self.assertEqual(self.channel.calls.count('move_stage'), 1)
+        self.assertGreaterEqual(self.channel.calls.count('move_status'), 2)
+        self.assertEqual(self.channel.calls.count('finish'), 1)
+        self.assertNotEqual(self.device.config, self.device.original)
+
+    def test_real_nonzero_status_is_not_retried_as_missing_exit(self):
+        original_run = self.device.run
+        def run(name, command, **kwargs):
+            if name == 'wireless_setup_move_status':
+                return RemoteCommandResult(name, 1)
+            return original_run(name, command, **kwargs)
+        self.device.run = run
+        with self.assertRaises(SignalError) as error:
+            self.apply()
+        self.assertEqual(error.exception.code, 'execution')
+        self.assertEqual(self.channel.calls.count('move_status'), 1)
+        self.assertEqual(self.device.config, self.device.original)
 
     def test_lost_stage_reply_restores_without_resubmitting_stage(self):
         def after(action,values,result):

@@ -676,7 +676,9 @@ class RouterSignalManager:
             raise SignalError("cancelled", "信号管理已取消；请刷新核对设备状态。")
         if result.timed_out:
             raise SignalError("timeout", "路由器命令执行超时；请稍后重试。")
-        if getattr(result, "failure_stage", "") or getattr(result, "exception_type", ""):
+        # Paramiko uses -1 when the peer supplied no exit status. This is not
+        # a confirmed remote command failure, even without an exception marker.
+        if result.exit_code == -1 or getattr(result, "failure_stage", "") or getattr(result, "exception_type", ""):
             connected = getattr(getattr(self.runner, "ssh_client", None), "connected", None)
             code = "disconnected" if connected is False else "transport"
             raise SignalError(code, "路由器命令传输失败；请检查连接后重试。")
