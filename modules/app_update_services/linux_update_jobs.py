@@ -36,8 +36,10 @@ def stage_location(path):
 def ownership(*stores):
     for store in stores:
         info=os.fstat(store.fd)
-        if info.st_uid!=os.geteuid() or info.st_mode&0o022:
-            raise PermissionError('Linux update directories require this user and non-writable group/other permissions')
+        if info.st_uid!=os.geteuid():
+            raise PermissionError('Linux update directory is not owned by current user')
+        if info.st_mode&0o022:
+            raise PermissionError('Linux update directory is writable by group or others')
 
 
 def signed_catalog(staged,stage):

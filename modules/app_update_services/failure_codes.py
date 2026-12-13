@@ -2,6 +2,8 @@
 import errno
 
 _EXACT = {
+    'Linux update directory is not owned by current user': 'linux_update_owner_mismatch',
+    'Linux update directory is writable by group or others': 'linux_update_unsafe_permissions',
     'Catalog fingerprint mismatch': 'catalog_hash_mismatch',
     'Downloaded object fingerprint mismatch': 'download_hash_mismatch',
     'Decompressed file fingerprint mismatch': 'expanded_file_hash_mismatch',
@@ -35,6 +37,8 @@ _PREFIX = {
 
 
 _MESSAGES = {
+    'linux_update_owner_mismatch': '更新目录不属于当前用户，已停止更新。请将软件解压到当前用户自己的文件夹后重试。',
+    'linux_update_unsafe_permissions': '软件或更新缓存目录允许同组或其他用户写入，已停止更新。请在文件夹权限中关闭这两类写入权限后重试。',
     'catalog_hash_mismatch': '更新清单校验失败，已停止更新。请重试。',
     'download_hash_mismatch': '下载文件校验失败，请重新下载。',
     'expanded_file_hash_mismatch': '解压文件校验失败，已停止更新。',
@@ -83,7 +87,8 @@ def failure_text(exc):
 
 def failure_code(exc):
     if type(exc).__name__ == 'InvalidSignature':return 'signature_invalid'
-    if isinstance(exc, PermissionError):return 'permission_denied'
+    if isinstance(exc, PermissionError):
+        return _EXACT.get(str(exc), 'permission_denied')
     if isinstance(exc, FileNotFoundError):return 'file_missing'
     if isinstance(exc, TimeoutError):return 'timeout'
     if isinstance(exc, InterruptedError):return 'cancelled'
