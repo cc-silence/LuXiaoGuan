@@ -81,9 +81,58 @@ class RulesTests(unittest.TestCase):
     def test_source_permission_error_is_not_missing_rules(self):
         with patch.object(Path,'read_bytes',side_effect=PermissionError('fixture')):
             with self.assertRaises(OSError):gpo._source_matches('routermanager-startup')
-    def test_source_launch_covers_python_and_pythonw(self):
-        names={p.name.lower() for p in startup.startup_network_programs()}
-        self.assertTrue({'python.exe','pythonw.exe'} <= names)
+    def test_source_launch_covers_venv_redirectors_and_base_images(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as temp:
+            root=Path(temp)
+            venv_dir=root/'venv'/'Scripts'
+            base_dir=root/'python310'
+            venv_dir.mkdir(parents=True)
+            base_dir.mkdir()
+            venv_python=venv_dir/'python.exe'
+            base_python=base_dir/'python.exe'
+            for path in (venv_python,venv_dir/'pythonw.exe',base_python,base_dir/'pythonw.exe'):
+                path.touch()
+            with patch.object(startup,'is_windows',return_value=True), \
+                    patch.object(startup,'is_linux',return_value=False), \
+                    patch.object(startup,'BASE_DIR',root), \
+                    patch.object(startup.sys,'executable',str(venv_python)), \
+                    patch.object(startup.sys,'_base_executable',str(base_python),create=True), \
+                    patch.object(startup.sys,'frozen',False,create=True):
+                paths={p.resolve() for p in startup.startup_network_programs()}
+            self.assertEqual(paths,{path.resolve() for path in (venv_python,venv_dir/'pythonw.exe',base_python,base_dir/'pythonw.exe')})
+
+    def test_frozen_launch_does_not_add_base_python_images(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as temp:
+            root=Path(temp)
+            app=root/'LuXiaoGuan.exe'
+            app.touch()
+            base=Path(sys.executable)
+            with patch.object(startup,'is_windows',return_value=True), \
+                    patch.object(startup,'BASE_DIR',root), \
+                    patch.object(startup.sys,'executable',str(app)), \
+                    patch.object(startup.sys,'_base_executable',str(base),create=True), \
+                    patch.object(startup.sys,'frozen',True,create=True):
+                self.assertEqual(startup.startup_network_programs(),[app.resolve()])
+
+    def test_linux_source_launch_keeps_its_existing_interpreter_path(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as temp:
+            root=Path(temp)
+            venv_python=root/'venv'/'bin'/'python'
+            base_python=root/'python'/'python'
+            venv_python.parent.mkdir(parents=True)
+            base_python.parent.mkdir()
+            venv_python.touch()
+            base_python.touch()
+            with patch.object(startup,'is_windows',return_value=False), \
+                    patch.object(startup,'is_linux',return_value=True), \
+                    patch.object(startup,'BASE_DIR',root), \
+                    patch.object(startup.sys,'executable',str(venv_python)), \
+                    patch.object(startup.sys,'_base_executable',str(base_python),create=True), \
+                    patch.object(startup.sys,'frozen',False,create=True):
+                self.assertEqual(startup.startup_network_programs(),[venv_python.resolve()])
 
 class FastAuditTests(unittest.TestCase):
     def test_unchanged_rules_never_launch_external_check(self):

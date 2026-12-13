@@ -40,6 +40,12 @@ def startup_network_programs():
         executable = Path(sys.executable)
         if executable.name.casefold() in {'python.exe', 'pythonw.exe'}:
             candidates.extend(executable.with_name(name) for name in ('python.exe', 'pythonw.exe'))
+        # Windows venv launchers execute the base interpreter image. Windows Firewall
+        # matches the running image path, so cover it as well as the venv redirectors.
+        if is_windows():
+            base_executable = Path(getattr(sys, '_base_executable', sys.executable))
+            if base_executable.name.casefold() in {'python.exe', 'pythonw.exe'}:
+                candidates.extend(base_executable.with_name(name) for name in ('python.exe', 'pythonw.exe'))
     for resource_dir in (BASE_DIR / "resources", BASE_DIR / "_internal", BASE_DIR):
         host = resource_dir / "WinBoxScriptHost.exe"
         if host.is_file():
