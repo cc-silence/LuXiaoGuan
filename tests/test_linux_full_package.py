@@ -45,6 +45,12 @@ def archive(extra=None, change=None):
 
 
 class FullLinuxPackageTests(unittest.TestCase):
+    def test_explicit_archive_root_preserves_previous_client_inventory(self):
+        raw,release=archive()
+        previous=package.inventory(io.BytesIO(raw),release)
+        raw,release=archive([('',b'',stat.S_IFDIR|0o755)])
+        self.assertEqual(package.inventory(io.BytesIO(raw),release),previous)
+
     def test_modes_links_and_complete_inventory_are_retained(self):
         raw,release=archive();value=package.inventory(io.BytesIO(raw),release)
         entries={e['path']:e for e in value['files']}

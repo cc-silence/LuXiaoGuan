@@ -158,6 +158,10 @@ def make_zip(package, target, version):
     temporary = target.with_name(target.name + '.' + uuid.uuid4().hex + '.part')
     try:
         with zipfile.ZipFile(temporary, 'x', zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+            directory = zipfile.ZipInfo(PACKAGE_DIRECTORY + '/')
+            directory.create_system = 3
+            directory.external_attr = ((stat.S_IFDIR | 0o755) << 16) | 0x10
+            archive.writestr(directory, b'')
             rows = before + [dict(path=BASELINE, kind='file', mode=0o644),dict(path=LAUNCHER,kind='file',mode=0o755)]
             for row in rows:
                 path = package / row['path']
@@ -172,21 +176,28 @@ def make_zip(package, target, version):
         after = inventory(package)
         if after != before: raise ValueError('Package changed while archiving')
         verify_files(package, version, entries=after)
-        verify_zip(temporary, before, (package / BASELINE).read_bytes())
+        verify_zip(temporary, before, (package / BASELINE).read_bytes(), require_root=True)
         rename_without_replace(temporary, target)
     finally:
         temporary.unlink(missing_ok=True)
     return dict(zip_crc_verified=True, files=len(before) + 2, size=target.stat().st_size)
 
 
-def verify_zip(archive_path, entries, baseline):
+def verify_zip(archive_path, entries, baseline, *, require_root=False):
     expected = {row['path']: row for row in entries}
     expected[BASELINE] = dict(kind='baseline')
     expected[LAUNCHER] = dict(kind='launcher',mode=0o755)
-    seen = set()
+    seen = set(); root_seen = False
     with zipfile.ZipFile(archive_path) as archive:
         for info in archive.infolist():
             prefix = PACKAGE_DIRECTORY + '/'
+            if info.filename == prefix:
+                if (root_seen or not info.is_dir() or info.create_system != 3
+                        or info.external_attr >> 16 != (stat.S_IFDIR | 0o755)
+                        or info.file_size != 0 or archive.read(info) != b''):
+                    raise ValueError('Invalid Linux archive root permissions or directory')
+                root_seen = True
+                continue
             relative = info.filename.removeprefix(prefix)
             if relative == info.filename or relative not in expected or relative in seen:
                 raise ValueError('Unexpected or duplicate Linux archive member')
@@ -206,6 +217,7 @@ def verify_zip(archive_path, entries, baseline):
                 if digest.hexdigest() != row['sha256']:
                     raise ValueError('Linux archive bytes differ from its baseline')
         if seen != set(expected): raise ValueError('Linux archive is incomplete')
+        if require_root and not root_seen: raise ValueError('Linux archive root directory is missing')
 
 
 def verify_builtin_base(path):

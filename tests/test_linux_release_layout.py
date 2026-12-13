@@ -3,6 +3,8 @@ from contextlib import contextmanager
 import json
 from pathlib import Path
 import stat
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -60,6 +62,78 @@ class LinuxReleaseLayoutTests(unittest.TestCase):
         catalog,objects,fields=artifacts(target,self.root/'objects',payload)
         self.assertEqual(sorted(catalog['files'],key=lambda r:r['path']),baseline['files'])
         self.assertTrue(objects);self.assertEqual(fields['catalog_size'],Path(objects[fields['catalog_sha256']]['path']).stat().st_size)
+
+    def archive_fixture(self):
+        baseline = self.baseline().read_bytes()
+        target = self.root / 'root-permissions.zip'
+        with modes():
+            entries = layout.inventory(self.package)
+            layout.make_zip(self.package, target, self.version)
+        return target, entries, baseline
+
+    def test_archive_root_has_explicit_safe_unix_permissions(self):
+        target, entries, baseline = self.archive_fixture()
+        with zipfile.ZipFile(target) as zipped:
+            root = zipped.getinfo('LuXiaoGuan/')
+            self.assertTrue(root.is_dir())
+            self.assertEqual(root.create_system, 3)
+            self.assertEqual(root.external_attr >> 16, stat.S_IFDIR | 0o755)
+            self.assertEqual(zipped.read(root), b'')
+        layout.verify_zip(target, entries, baseline, require_root=True)
+
+    def test_previous_archive_without_root_remains_readable(self):
+        target, entries, baseline = self.archive_fixture()
+        previous = self.root / 'previous.zip'
+        with zipfile.ZipFile(target) as source, zipfile.ZipFile(previous, 'w') as destination:
+            for info in source.infolist():
+                if info.filename != 'LuXiaoGuan/':
+                    destination.writestr(info, source.read(info))
+        layout.verify_zip(previous, entries, baseline)
+        with self.assertRaisesRegex(ValueError, 'root directory is missing'):
+            layout.verify_zip(previous, entries, baseline, require_root=True)
+
+    def test_invalid_archive_root_is_rejected(self):
+        target, entries, baseline = self.archive_fixture()
+        cases = (('group-write', 3, stat.S_IFDIR | 0o775, b''),
+                 ('not-directory', 3, stat.S_IFREG | 0o755, b''),
+                 ('not-unix', 0, stat.S_IFDIR | 0o755, b''),
+                 ('has-data', 3, stat.S_IFDIR | 0o755, b'unexpected'))
+        for name, system, mode, data in cases:
+            with self.subTest(name=name):
+                malformed = self.root / (name + '.zip')
+                with zipfile.ZipFile(target) as source, zipfile.ZipFile(malformed, 'w') as destination:
+                    for info in source.infolist():
+                        if info.filename == 'LuXiaoGuan/':
+                            info.create_system = system
+                            info.external_attr = (mode << 16) | 0x10
+                            destination.writestr(info, data)
+                        else:
+                            destination.writestr(info, source.read(info))
+                with self.assertRaisesRegex(ValueError, 'Invalid Linux archive root'):
+                    layout.verify_zip(malformed, entries, baseline)
+
+    def test_duplicate_archive_root_is_rejected(self):
+        target, entries, baseline = self.archive_fixture()
+        with zipfile.ZipFile(target, 'a') as zipped:
+            with self.assertWarns(UserWarning):
+                zipped.writestr(zipped.getinfo('LuXiaoGuan/'), b'')
+        with self.assertRaisesRegex(ValueError, 'Invalid Linux archive root'):
+            layout.verify_zip(target, entries, baseline)
+
+    @unittest.skipIf(sys.platform == 'win32', 'Requires native Unix permissions')
+    def test_system_unzip_preserves_root_permissions_with_group_writable_umask(self):
+        unzip = shutil.which('unzip')
+        if not unzip:
+            self.skipTest('System unzip is unavailable')
+        target, _, _ = self.archive_fixture()
+        extracted = self.root / 'extracted'
+        extracted.mkdir()
+        command = ('import os, subprocess, sys; os.umask(0o002); '
+                   'subprocess.run(sys.argv[1:], check=True, timeout=20)')
+        subprocess.run([sys.executable, '-c', command, unzip, '-q', str(target), '-d', str(extracted)],
+                       check=True, timeout=30, capture_output=True)
+        self.assertEqual(stat.S_IMODE((extracted / 'LuXiaoGuan').stat().st_mode), 0o755)
+        self.assertEqual(stat.S_IMODE((extracted / 'LuXiaoGuan' / 'LuXiaoGuan').stat().st_mode), 0o755)
 
     def test_existing_delivery_is_never_overwritten(self):
         self.baseline();target=self.root/'linux.zip';target.write_bytes(b'previous verified delivery')
