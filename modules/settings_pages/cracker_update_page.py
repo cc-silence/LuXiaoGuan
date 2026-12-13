@@ -132,8 +132,8 @@ class CrackerAppCard(QFrame):
         layout.addWidget(self.asset_combo)
 
         btn_row = QHBoxLayout()
-        self.check_button = create_settings_button("\u68c0\u67e5\u66f4\u65b0", self, "secondary")
-        self.download_button = create_settings_button("\u4e0b\u8f7d\u8f6f\u4ef6", self, "primary")
+        self.check_button = create_settings_button("\u68c0\u67e5\u66f4\u65b0", self, "success")
+        self.download_button = create_settings_button("\u4e0b\u8f7d\u8f6f\u4ef6", self, "success")
         self.open_folder_button = create_settings_button("\u6253\u5f00\u6587\u4ef6\u5939", self, "secondary")
         self.copy_link_button = create_settings_button("\u590d\u5236\u94fe\u63a5", self, "secondary")
 

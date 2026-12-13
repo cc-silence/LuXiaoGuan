@@ -156,6 +156,7 @@ QPushButton#settingsCategoryButton:checked {
 #settingsOkBtn,
 #settingsCancelBtn,
 QPushButton#settingsPrimaryButton,
+QPushButton#settingsSuccessButton,
 QPushButton#settingsSecondaryButton,
 QPushButton#settingsToolbarButton,
 QPushButton#settingsDangerButton {
@@ -201,6 +202,7 @@ QPushButton#settingsSecondaryButton:hover {
 }
 
 QPushButton#settingsMergeButton,
+QPushButton#settingsSuccessButton:enabled,
 QPushButton#settingsSecondaryButton[updateActionReady="true"]:enabled,
 QPushButton#settingsSecondaryButton[recoveryActionReady="true"]:enabled {
 	min-height: 28px;
@@ -212,6 +214,7 @@ QPushButton#settingsSecondaryButton[recoveryActionReady="true"]:enabled {
 }
 
 QPushButton#settingsMergeButton:hover,
+QPushButton#settingsSuccessButton:enabled:hover,
 QPushButton#settingsSecondaryButton[updateActionReady="true"]:enabled:hover,
 QPushButton#settingsSecondaryButton[recoveryActionReady="true"]:enabled:hover {
 	background-color: #d6f0e1;
@@ -220,6 +223,7 @@ QPushButton#settingsSecondaryButton[recoveryActionReady="true"]:enabled:hover {
 }
 
 QPushButton#settingsMergeButton:pressed,
+QPushButton#settingsSuccessButton:enabled:pressed,
 QPushButton#settingsSecondaryButton[updateActionReady="true"]:enabled:pressed,
 QPushButton#settingsSecondaryButton[recoveryActionReady="true"]:enabled:pressed {
 	background-color: #c2e8d1;
@@ -227,6 +231,7 @@ QPushButton#settingsSecondaryButton[recoveryActionReady="true"]:enabled:pressed 
 }
 
 QPushButton#settingsMergeButton:focus,
+QPushButton#settingsSuccessButton:enabled:focus,
 QPushButton#settingsSecondaryButton[updateActionReady="true"]:enabled:focus,
 QPushButton#settingsSecondaryButton[recoveryActionReady="true"]:enabled:focus {
 	border: 1px solid #07884d;
@@ -250,6 +255,7 @@ QPushButton#settingsDangerButton:pressed {
 
 #settingsOkBtn:focus,
 QPushButton#settingsPrimaryButton:focus,
+QPushButton#settingsSuccessButton:focus,
 QPushButton#settingsSecondaryButton:focus,
 QPushButton#settingsToolbarButton:focus,
 QPushButton#settingsDangerButton:focus {
@@ -259,6 +265,7 @@ QPushButton#settingsDangerButton:focus {
 #settingsOkBtn:disabled,
 #settingsCancelBtn:disabled,
 QPushButton#settingsPrimaryButton:disabled,
+QPushButton#settingsSuccessButton:disabled,
 QPushButton#settingsSecondaryButton:disabled,
 QPushButton#settingsToolbarButton:disabled,
 QPushButton#settingsDangerButton:disabled {

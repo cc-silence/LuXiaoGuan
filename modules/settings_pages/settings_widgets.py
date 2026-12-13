@@ -342,8 +342,8 @@ def create_settings_button(text, parent, role="primary"):
 
     主要作用：用 role 表达按钮语义，避免所有按钮都复用 settingsOkBtn，导致“删除”、
     “导入导出”、“确定”看起来完全一样。
-    输入参数：text 是按钮文字；parent 是 Qt 父控件；role 可选 primary、secondary、toolbar、
-    danger，未知值会按 toolbar 处理。
+    输入参数：text 是按钮文字；parent 是 Qt 父控件；role 可选 primary、success、secondary、toolbar、
+    danger，未知值会按 toolbar 处理。success 使用公共绿色操作样式。
     返回值：已设置 objectName、最小高度和鼠标样式的 QPushButton。
     副作用：只创建控件，不连接信号，不读写配置。
     注意：具体颜色、边框和 hover/pressed 状态由 settings_partials QSS 统一控制。
@@ -351,6 +351,7 @@ def create_settings_button(text, parent, role="primary"):
 
     object_names = {
         "primary": "settingsPrimaryButton",
+        "success": "settingsSuccessButton",
         "secondary": "settingsSecondaryButton",
         "toolbar": "settingsToolbarButton",
         "danger": "settingsDangerButton",
