@@ -1,6 +1,7 @@
 # 图标颜色反转工具
 # 亮色主题下将白色图标转为深灰色，暗色主题保持原样。
 from pathlib import Path
+import sys
 
 from PySide6.QtCore import Qt, QSize, QPointF, QByteArray, QRectF, QFile, QIODevice
 from PySide6.QtGui import QImage, QIcon, QIconEngine, QPixmap, QPainter, QColor, QBrush, QPainterPath, QPen
@@ -89,7 +90,8 @@ def _small_vector_icon(resource_path, color):
     """仅为确认过的小尺寸内置资源返回矢量图，足够大的 PNG 不作替换。"""
     name = Path(resource_path).name
     paths = _SMALL_ICON_PATHS.get(name)
-    builtin_file = Path(__file__).resolve().parent.parent / "images" / "icons" / name
+    root = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
+    builtin_file = root / "images" / "icons" / name
     if paths is None or not (resource_path.startswith(":/icons/images/icons/") or Path(resource_path) == builtin_file):
         return None
     image = QImage(resource_path)

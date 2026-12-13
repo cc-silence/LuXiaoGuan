@@ -2,6 +2,7 @@
 import tempfile
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from tests.test_standalone import APP
 from PySide6.QtCore import QSize, QRect, Qt
@@ -11,6 +12,22 @@ from modules.icon_utils import get_theme_icon, clear_icon_cache
 
 
 class ChromeIconResolutionTests(unittest.TestCase):
+    def test_frozen_navigation_icons_match_source_rendering(self):
+        from modules import icon_utils
+        for name in ("cil-folder.png", "cil-terminal.png"):
+            path = str(BASE_DIR / "images/icons" / name)
+            for light in (False, True):
+                clear_icon_cache()
+                expected = get_theme_icon(path, light).pixmap(25, 25).toImage()
+                with patch.object(icon_utils.sys, "frozen", True, create=True), patch.object(
+                    icon_utils.sys, "executable", str(BASE_DIR / "LuXiaoGuan")
+                ), patch.object(icon_utils, "__file__", str(BASE_DIR / "resources/modules/icon_utils.py")):
+                    clear_icon_cache()
+                    actual = get_theme_icon(path, light).pixmap(25, 25).toImage()
+                self.assertEqual(actual.size(), QSize(25, 25))
+                self.assertEqual(actual, expected, (name, light))
+        clear_icon_cache()
+
     def test_both_privacy_states_and_theme_icons_supply_physical_pixels(self):
         for name in ("cil-lock-locked.png","cil-lock-unlocked.png","cil-sun.png","cil-moon.png"):
             for light in (False,True):
