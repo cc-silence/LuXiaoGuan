@@ -51,19 +51,23 @@ class StorageAPI:
         self.base = "https://api.cloudflare.com/client/v4/accounts/" + account + "/r2/buckets/" + cloudflare.BUCKET + "/objects"
 
     def _request(self, method, suffix="", *, limit=2*1024*1024, **kwargs):
-        try:
-            with self.session.request(method, self.base + suffix, timeout=(15, 45),
-                                      allow_redirects=False, stream=True, **kwargs) as response:
-                if response.status_code != 200 and not (method == "DELETE" and response.status_code == 204):
-                    raise ValueError("Cloudflare storage API returned HTTP " + str(response.status_code))
-                chunks, size = [], 0
-                for data in response.iter_content(65536):
-                    size += len(data)
-                    if size > limit: raise ValueError("Cloudflare storage response exceeds metadata limit")
-                    chunks.append(data)
-                return b"".join(chunks)
-        except requests.RequestException as exc:
-            raise StorageTransportError("Cloudflare storage API unavailable ("+type(exc).__name__+"); publication stopped") from None
+        attempts = 3 if method == "GET" else 1
+        for attempt in range(attempts):
+            try:
+                with self.session.request(method, self.base + suffix, timeout=(15, 45),
+                                          allow_redirects=False, stream=True, **kwargs) as response:
+                    if response.status_code != 200 and not (method == "DELETE" and response.status_code == 204):
+                        raise ValueError("Cloudflare storage API returned HTTP " + str(response.status_code))
+                    chunks, size = [], 0
+                    for data in response.iter_content(65536):
+                        size += len(data)
+                        if size > limit: raise ValueError("Cloudflare storage response exceeds metadata limit")
+                        chunks.append(data)
+                    return b"".join(chunks)
+            except requests.RequestException as exc:
+                if attempt + 1 == attempts:
+                    raise StorageTransportError("Cloudflare storage API unavailable ("+type(exc).__name__+"); publication stopped") from None
+                time.sleep(2)
 
     @staticmethod
     def _key(key):
@@ -112,7 +116,11 @@ class StorageAPI:
         self._request("DELETE", self._key(key), headers=headers)
 
     def put(self, path, key, content_type):
-        """Stream files with project auth and the configured HTTP/SOCKS routes."""
+        """Stream files with project auth and the configured HTTP/SOCKS routes.
+
+        R2's REST object PUT is atomic; an interrupted request leaves no partial
+        object, so immutable keys may resend the identical bytes on the same route.
+        """
         from pathlib import Path
         from modules.network_policy import configured_proxy_channels
         path=Path(path).resolve()
@@ -121,22 +129,29 @@ class StorageAPI:
         if not routes:raise ValueError("Configure a publisher proxy before uploading")
         from modules.http_socks_bridge import ProxyBridgePool
         original=dict(self.session.proxies)
-        deadline=time.monotonic()+900
+        deadline=time.monotonic()+3600
+        last=None
         try:
             with ProxyBridgePool() as bridges:
                 for index, route in enumerate(routes):
-                    try:
-                        proxy = bridges.http_proxy(route.proxy_url)
-                        self.session.proxies = {"http": proxy, "https": proxy} if proxy else {}
-                        with path.open("rb") as source:
-                            result=self._request("PUT", self._key(key), data=UploadStream(source,deadline), headers={
-                                "Content-Type":content_type,"Content-Length":str(path.stat().st_size),
-                                "cf-r2-data-catalog-check":"true"})
-                        return result
-                    except (StorageTransportError, OSError) as exc:
-                        # Immutable retries resend identical bytes; mutable channels never retry blindly.
-                        if key.startswith("channel/") or index+1==len(routes): raise
+                    proxy = bridges.http_proxy(route.proxy_url)
+                    self.session.proxies = {"http": proxy, "https": proxy} if proxy else {}
+                    attempts = 1 if key.startswith("channel/") else 3
+                    for attempt in range(attempts):
+                        try:
+                            with path.open("rb") as source:
+                                return self._request("PUT", self._key(key), data=UploadStream(source,deadline), headers={
+                                    "Content-Type":content_type,"Content-Length":str(path.stat().st_size),
+                                    "cf-r2-data-catalog-check":"true"})
+                        except (StorageTransportError, OSError) as exc:
+                            # Immutable retries resend identical bytes; mutable channels never retry blindly.
+                            last=exc
+                            if attempt+1==attempts: break
+                            print("Upload connection dropped; retrying the same route",flush=True)
+                            if time.monotonic()>=deadline: raise
+                    if index+1<len(routes):
                         print("Upload route unavailable; trying next configured proxy",flush=True)
+                if last is not None: raise last
         finally:
             self.session.proxies=original
 

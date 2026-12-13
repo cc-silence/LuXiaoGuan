@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 INFRA = ROOT / "infra/update_gateway"
@@ -50,12 +51,21 @@ def command(*args):
 
 
 def run(*args, timeout=300):
-    process = subprocess.run(command(*args), cwd=INFRA, env=environment(),
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-        timeout=timeout, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
-    if process.returncode:
-        raise RuntimeError((process.stderr or process.stdout)[-4000:])
-    return process.stdout
+    last = None
+    for attempt in range(3):
+        process = subprocess.run(command(*args), cwd=INFRA, env=environment(),
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=timeout, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        if not process.returncode:
+            return process.stdout
+        last = (process.stderr or process.stdout)[-4000:]
+        # A dropped proxy connection is retryable; auth and schema errors are not.
+        retryable = any(marker in last.lower() for marker in
+                        ("fetch failed", "connectivity", "econnreset", "etimedout", "proxy"))
+        if attempt == 2 or not retryable:
+            break
+        time.sleep(3)
+    raise RuntimeError(last or "Cloudflare CLI command failed")
 
 
 def upload(path, key, content_type):

@@ -28,6 +28,15 @@ Use `--channel stable` only for a stable version requested by the owner. Depende
 4. Check the signed update contract: no-code stays stable, wrong code fails, valid code offers alpha, proxy failure reaches GitHub direct, and downloaded bytes match. Desktop and native functional acceptance on Windows and Linux belongs to the owner; agent-run desktop acceptance is not a packaging or publication prerequisite. Record only checks actually performed. Legacy Cloudflare offline resources may be retired under the owner authorization above.
 5. Record public URLs, versions, sizes, hashes, test scope and any unverified platform limitations. Receipts live under build/publishing. Offline publication refreshes docs/offline-packages/support.json and support.txt automatically.
 
+## Resumable transfers
+
+The owner required resumable publication transfers on 2026-12-13. A dropped proxy connection must never throw away verified progress.
+
+- Anonymous public-byte verification and every archive download resume from the verified partial offset with HTTP Range plus same-route retries, then fall back to the remaining routes. A partial file is trusted only after the signed size and SHA256 match; a mismatch stays terminal.
+- Cloudflare object uploads through the R2 REST API are atomic whole-object PUTs: an interrupted request stores nothing, so immutable keys resend the identical bytes on the same route (bounded attempts) before moving to the next route. That REST identity has no multipart resume; do not add new credentials or weaken TLS to obtain one. The receipt keeps the failed stage so a retried publication resumes there instead of rebuilding.
+- Only connection resets, timeouts and proxy failures are retryable. Version, platform, size, hash, signature and redirect mismatches stop publication.
+- Size full-ZIP transfer deadlines to the configured proxy's real throughput (3600 s per transfer), not a fixed 15-minute cap.
+
 ## Failure handling
 
 Never call a one-host result complete. Keep the existing receipt and reconcile the signed channel and immutable bytes before retrying. The publisher lock prevents concurrent local publication. GitHub immutable assets must match their existing digest; mismatches stop rather than overwrite. Mutable channel assets are backed up before replacement. TLS/signature/hash failures remain terminal.

@@ -39,7 +39,7 @@ def verify_package(raw,platform):
     release=verify_manifest(raw,PUBLIC_KEY,expected_platform=platform)
     with tempfile.TemporaryDirectory(prefix='manual-package-') as temporary:
         path=Path(temporary)/'package.zip'
-        _receive(release.url,path,release.size,Event(),lambda *_:None,time.monotonic()+900)
+        _receive(release.url,path,release.size,Event(),lambda *_:None,time.monotonic()+3600)
         if path.stat().st_size!=release.size or sha256_file(path)!=release.sha256:
             raise ValueError('Public full package verification failed')
 

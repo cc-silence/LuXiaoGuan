@@ -170,7 +170,7 @@ def publish(archive, notes, previous_manifest=None, previous_catalog=None, *, le
     import tempfile
     with tempfile.TemporaryDirectory(prefix="public-stable-", dir=manifest.parent) as temporary:
         downloaded = Path(temporary)/archive.name
-        _receive(payload["url"], downloaded, payload["size"], Event(), lambda *_: None, time.monotonic()+900, expected_sha=payload["sha256"])
+        _receive(payload["url"], downloaded, payload["size"], Event(), lambda *_: None, time.monotonic()+3600, expected_sha=payload["sha256"])
         if downloaded.stat().st_size != payload["size"] or sha256_file(downloaded) != payload["sha256"]:
             raise ValueError("Public stable archive verification failed; channel was not switched")
     release = verify_manifest(manifest.read_bytes(), PUBLIC_KEY, expected_platform=platform)
@@ -280,7 +280,7 @@ def publish_alpha(archive, notes='', previous_manifest=None, previous_catalog=No
     upload(archive, archive_key(platform,payload['sha256'],archive.name), 'application/zip')
     with tempfile.TemporaryDirectory(prefix='public-alpha-', dir=manifest.parent) as temporary:
         downloaded = Path(temporary)/archive.name
-        _receive(payload['url'], downloaded, payload['size'], Event(), lambda *_:None, time.monotonic()+900, expected_sha=payload['sha256'])
+        _receive(payload['url'], downloaded, payload['size'], Event(), lambda *_:None, time.monotonic()+3600, expected_sha=payload['sha256'])
         if downloaded.stat().st_size != payload['size'] or sha256_file(downloaded) != payload['sha256']:
             raise ValueError('Public alpha archive verification failed; channel was not switched')
     if replacement is not None:

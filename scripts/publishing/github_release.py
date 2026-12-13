@@ -11,7 +11,7 @@ from . import github_auth as auth
 from modules.app_update_services.sources import REPOSITORY, CHANNEL_TAG, asset_url
 
 
-def command(*args, input_data=None, timeout=900):
+def command(*args, input_data=None, timeout=3600):
     result=subprocess.run([str(auth.CLI), *map(str,args)],env=auth.environment(authenticated=True),
                           input=input_data,capture_output=True,timeout=timeout)
     if result.returncode:
@@ -69,31 +69,43 @@ def _sha(path):
     return sha256_file(Path(path))
 
 
-def _verify_public(url,size,digest):
+def _verify_public(url,size,digest,timeout=3600):
     from modules.network_policy import configured_proxy_channels,NetworkChannel
     # Verification is anonymous; a publisher proxy may be needed on this host.
     # Client route policy remains direct GitHub. Use the same redirect validator.
     from modules.app_update_services.sources import release_response
     from modules.http_socks_bridge import ProxyBridgePool
-    import requests
+    from modules.resumable_download import PartialDownload
+    import requests,tempfile
     routes=configured_proxy_channels()+[NetworkChannel('direct','direct')]
     last=None
-    with requests.Session() as session,ProxyBridgePool() as bridges:
-        session.trust_env=False
-        for channel in routes:
-            try:
-                proxy=bridges.http_proxy(channel.proxy_url)
-                proxies={'http':proxy,'https':proxy} if proxy else {}
-                with release_response(session,url,proxies=proxies,timeout=(10,30),stream=True,headers={'Accept-Encoding':'identity','Cache-Control':'no-cache'}) as response:
-                    if response.status_code!=200:raise requests.ConnectionError('HTTP '+str(response.status_code))
-                    sha=hashlib.sha256();count=0;deadline=time.monotonic()+900
-                    for block in response.iter_content(1024*1024):
-                        count+=len(block)
-                        if count>size or time.monotonic()>deadline:raise ValueError('Public asset exceeded its signed bound')
-                        sha.update(block)
-                    if count!=size or sha.hexdigest()!=digest:raise ValueError('Public GitHub asset fingerprint mismatch')
-                return
-            except requests.RequestException as exc:last=type(exc).__name__
+    deadline=time.monotonic()+timeout
+    # Slow proxy routes can drop a long transfer; resume the same verified URL
+    # from its partial offset instead of restarting the whole public download.
+    with tempfile.TemporaryDirectory(prefix='public-github-') as temporary:
+        partial=PartialDownload(Path(temporary)/'asset',size,digest)
+        with requests.Session() as session,ProxyBridgePool() as bridges:
+            session.trust_env=False
+            attempts=0
+            while attempts<max(4,len(routes)*8):
+                if partial.prepare():return
+                if time.monotonic()>=deadline:break
+                for channel in routes:
+                    if time.monotonic()>=deadline:break
+                    attempts+=1
+                    try:
+                        proxy=bridges.http_proxy(channel.proxy_url)
+                        proxies={'http':proxy,'https':proxy} if proxy else {}
+                        with release_response(session,url,proxies=proxies,timeout=(10,30),stream=True,
+                                              headers={'Accept-Encoding':'identity','Cache-Control':'no-cache',
+                                                       **partial.headers()}) as response:
+                            if response.status_code==404:raise ValueError('Public GitHub asset is missing')
+                            if response.status_code not in (200,206):
+                                raise requests.ConnectionError('HTTP '+str(response.status_code))
+                            partial.receive(response,lambda *_:None)
+                        return
+                    except requests.RequestException as exc:last=type(exc).__name__
+    if time.monotonic()>=deadline:raise RuntimeError('Anonymous GitHub asset verification timed out')
     raise RuntimeError('Anonymous GitHub asset verification failed: '+str(last))
 
 
