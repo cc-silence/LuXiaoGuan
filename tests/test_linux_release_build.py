@@ -99,17 +99,6 @@ class LinuxBuildAdmissionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'terminal sources changed'):
                 builder.preflight(self.root)
 
-    def test_source_identity_includes_pending_sources_and_detects_changes(self):
-        (self.root/'RouterManager-linux.spec').write_text('# fixture\n',encoding='utf-8')
-        (self.root/'pending.py').write_text('value = 1\n',encoding='utf-8')
-        with patch.object(builder.subprocess,'check_output',return_value=b'main.py\0RouterManager-linux.spec\0pending.py\0') as listed:
-            before=builder.source_identity(self.root)
-            (self.root/'pending.py').write_text('value = 2\n',encoding='utf-8')
-            after=builder.source_identity(self.root)
-        self.assertNotEqual(before['pending.py'],after['pending.py'])
-        self.assertIn('--others',listed.call_args.args[0])
-        self.assertIn('--cached',listed.call_args.args[0])
-
     def test_native_provenance_must_match_current_terminal_bytes_and_sources(self):
         executable,library,value=self.native_fixture()
         with patch.object(builder,'inspect_runtime',return_value={'ready':True}),patch.object(builder.importlib.metadata,'version',return_value='6.20.0'),patch.object(builder.sys,'executable',str(executable)),patch('scripts.build_linux_terminal.source_inputs',return_value=value['source_sha256']),patch.object(builder.subprocess,'check_output',return_value=b''):

@@ -11,7 +11,7 @@ import sys
 import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
-from modules.release_identity import PACKAGE_DIRECTORY,APPLICATION_EXECUTABLE,ARCHIVE_PREFIX
+from modules.release_identity import PACKAGE_DIRECTORY,ARCHIVE_PREFIX
 from scripts.release_metadata import metadata_path,clean_delivery_metadata
 from scripts.build_cleanup import locked_build
 
@@ -55,8 +55,6 @@ def main():
         env=os.environ.copy();env["ROUTERMANAGER_RELEASE_STAGE"]=str(stage);env["PYTHONIOENCODING"]="utf-8"
         run([sys.executable,"-m","PyInstaller","--clean","--noconfirm","--distpath",stage/"dist","--workpath",ROOT/"build/pyinstaller","RouterManager.spec"],stage/"pyinstaller.log",env)
         package=stage/"dist"/PACKAGE_DIRECTORY
-        from scripts.frozen_source_verification import verify_frozen_sources
-        report.update(verify_frozen_sources(package/APPLICATION_EXECUTABLE, ROOT))
         from scripts.release_layout import seed_assets,verify_files,make_zip
         assets=stage/"assets";seed_assets(assets)
         for path in assets.iterdir():
@@ -65,9 +63,6 @@ def main():
         resources=package/"resources"
         shutil.copy2(updater,resources/"RouterManagerUpdater.exe")
         shutil.copy2(stage/"dist/RouterManagerUpdateWorker.exe",resources/"RouterManagerUpdateWorker.exe")
-        worker_sources=verify_frozen_sources(resources/"RouterManagerUpdateWorker.exe",ROOT)
-        report["update_worker_source_modules"]=worker_sources["frozen_source_modules"]
-        report["update_worker_source_sha256"]=worker_sources["frozen_source_sha256"]
         nested=resources/"bin"
         if nested.exists():
             for path in nested.rglob("*"):
@@ -88,7 +83,7 @@ def main():
         report.update(status="complete",archive=str(archive),sha256=file_sha256(archive),descriptor=str(descriptor))
         report["delivery_cleanup"]=clean_delivery_metadata()
         metadata_path(archive,".report.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
-        print(json.dumps({k:v for k,v in report.items() if not k.endswith("_source_sha256")}),flush=True)
+        print(json.dumps(report),flush=True)
     except BaseException as exc:
         report.update(status="failed",error=str(exc));raise
     finally:

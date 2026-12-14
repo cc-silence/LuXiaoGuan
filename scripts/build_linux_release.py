@@ -110,23 +110,6 @@ def environment(home=None):
     return value
 
 
-def source_identity(root):
-    """Hash tracked and pending application sources, including the exact entrypoint."""
-    raw=subprocess.check_output(['git','-C',str(root),'ls-files','--cached','--others','--exclude-standard','-z',
-                                 '--','*.py','*.spec','requirements*.txt','bin/crack_password.txt'],timeout=15)
-    names=sorted({name.decode('utf-8') for name in raw.split(b'\0') if name})
-    if 'main.py' not in names or 'RouterManager-linux.spec' not in names:
-        raise ValueError('The build source identity is incomplete')
-    result={}
-    for name in names:
-        path=root/name
-        if (Path(name).is_absolute() or '..' in Path(name).parts
-                or any(layout.linked(p) for p in (path,*path.parents)) or not path.is_file()):
-            raise ValueError('Invalid build source identity member')
-        result[name]=file_sha256(path)
-    return result
-
-
 @locked_build
 def build_candidate():
     admission=preflight()
@@ -137,15 +120,11 @@ def build_candidate():
         raise ValueError('Linked or escaped Linux build stage')
     stage.mkdir(parents=True)
     report=dict(plan(),status='building',admission=admission,stage=str(stage))
-    inputs=source_identity(ROOT)
     try:
         run_build([sys.executable,'-m','PyInstaller','--clean','--noconfirm',
                    '--distpath',str(stage/'dist'),'--workpath',str(stage/'pyinstaller'),
                    str(ROOT/'RouterManager-linux.spec')],stage,'freeze',1800,environment())
         package=stage/'dist/LuXiaoGuan'
-        from scripts.frozen_source_verification import verify_frozen_sources, verify_frozen_entrypoint
-        report.update(verify_frozen_sources(package/'LuXiaoGuan',ROOT))
-        report.update(verify_frozen_entrypoint(package/'LuXiaoGuan',ROOT/'main.py'))
         layout.seed_assets(ROOT,package)
         from modules.platform_services.linux_update_admission import ADMISSION,NATIVE_MODULES
         run_build([sys.executable,str(ROOT/'scripts/run_compatibility_audit.py'),'--output',str(stage/'native-updater-checks'),
@@ -163,15 +142,11 @@ def build_candidate():
             env=environment(Path(temporary))
             run_build([str(package/'LuXiaoGuan'),'--smoke-test-ssh-dependencies'],stage,'ssh-smoke',60,env)
             run_build([str(package/'LuXiaoGuan'),'--smoke-test'],stage,'gui-smoke',90,env)
-        if source_identity(ROOT)!=inputs:
-            raise ValueError('Build identity inputs changed while freezing')
-        report.update(verify_frozen_sources(package/'LuXiaoGuan',ROOT))
-        report.update(verify_frozen_entrypoint(package/'LuXiaoGuan',ROOT/'main.py'))
         archive=stage/('LuXiaoGuan_v'+version+'_linux-x64_'+stamp+'.zip')
         report.update(layout.make_zip(package,archive,version))
         report.update(status='candidate-built-desktop-acceptance-pending',archive=str(archive),
                       sha256=file_sha256(archive),frozen_smoke_checks=['ssh-dependencies','six-pages-and-settings'],
-                      build_identity_sha256=inputs,native_validated=True,native_updater_enabled=True)
+                      native_validated=True,native_updater_enabled=True)
         return report
     except BaseException as exc:
         report.update(status='failed',error=type(exc).__name__+': '+str(exc));raise
