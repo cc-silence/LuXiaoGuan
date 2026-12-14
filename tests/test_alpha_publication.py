@@ -1,4 +1,4 @@
-"""Alpha publication verifies immutable bytes before switching the protected channel."""
+"""Software publication probes the ZIP before switching the channel."""
 from pathlib import Path
 import tempfile
 import unittest
@@ -22,12 +22,16 @@ class AlphaPublicationTests(unittest.TestCase):
                     reads+=1
                     if reads<3: raise ValueError("Download failed: HTTP 204")
                     return b"signed"
-                if destination:
-                    events.append("verify-zip")
-                    destination.write_bytes(b"corrupt" if corrupt else b"archive")
-                    return None
+                self.assertIsNone(destination)
                 return b"{}"
             def upload(path,key,kind): events.append(key)
+            def probe(url,size):
+                self.assertEqual((url,size),(payload['url'],7))
+                events.append('verify-zip')
+                if corrupt: raise ValueError('Bad ZIP header')
+            probe_patch=patch.object(app,'probe_archive',side_effect=probe)
+            probe_patch.start()
+            self.addCleanup(probe_patch.stop)
             with patch.object(app,"cleanup_publishing") as local_cleanup, patch.object(app,"cleanup_retention") as cleanup, patch.object(app,"ensure_space"), patch("modules.platform_services.app_update_access.read_code",return_value="private"), patch.object(app,"_receive",side_effect=receive), patch.object(app,"prepare",return_value=(archive,manifest,payload,{})), patch.object(app,"upload",side_effect=upload), patch.object(app,"verify_manifest",return_value=release), patch.object(app,"parse_catalog",return_value={}):
                 if corrupt or version=="1.0.3":
                     with self.assertRaises(ValueError): app.publish_alpha(archive)
@@ -57,9 +61,15 @@ class StablePublicationTests(unittest.TestCase):
                 release=SimpleNamespace(version='1.0.11',sha256=digest,catalog_url='catalog',catalog_size=2)
                 events=[]
                 def receive(url,destination,*args,**kwargs):
-                    if destination:
-                        events.append('verify-zip');destination.write_bytes(b'corrupt' if corrupt else b'archive');return
+                    self.assertIsNone(destination)
                     return b'signed' if url.endswith('/manifest') else b'{}'
+                def probe(url,size):
+                    self.assertEqual((url,size),(payload['url'],7))
+                    events.append('verify-zip')
+                    if corrupt: raise ValueError('Wrong ZIP size')
+                probe_patch=patch.object(app,'probe_archive',side_effect=probe)
+                probe_patch.start()
+                self.addCleanup(probe_patch.stop)
                 with patch.object(app,'cleanup_publishing') as local_cleanup, patch.object(app,'ensure_space'), patch.object(app,'cleanup_retention') as cleanup, patch.object(app,'prepare',return_value=(archive,manifest,payload,{})), patch.object(app,'upload',side_effect=lambda p,k,t:events.append(k)), patch.object(app,'_receive',side_effect=receive), patch.object(app,'verify_manifest',return_value=release), patch.object(app,'parse_catalog',return_value={}):
                     if corrupt:
                         with self.assertRaises(ValueError):app.publish(archive,'notes')
@@ -87,8 +97,7 @@ class AlphaQuotaPublicationTests(unittest.TestCase):
             record = {"previous_manifest": "b2xk"}
             events = []
             def receive(url, destination, *args, **kwargs):
-                if destination:
-                    events.append("verify-zip"); destination.write_bytes(b"archive"); return
+                self.assertIsNone(destination)
                 if url.endswith("/manifest"):
                     if "channel/manifest.json" in events: return b"signed"
                     if resumed: self.fail("A resumed publication queried the maintenance endpoint")
@@ -100,6 +109,7 @@ class AlphaQuotaPublicationTests(unittest.TestCase):
             stack.enter_context(patch.object(app, "ROOT", root))
             stack.enter_context(patch("modules.platform_services.app_update_access.read_code", return_value="synthetic"))
             mocked("_receive", side_effect=receive)
+            mocked('probe_archive',side_effect=lambda *_:events.append('verify-zip'))
             mocked("upload", side_effect=lambda path,key,kind: events.append(key))
             mocked("verify_manifest", return_value=release)
             mocked("parse_catalog", return_value={})

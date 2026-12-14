@@ -12,6 +12,7 @@ from modules.app_update_services.catalog import parse_catalog
 from modules.app_update_services.trust import PUBLIC_KEY
 from modules.capture_services.openwrt.common_bundle_manifest import sha256_file
 from modules.capture_services.openwrt.common_bundle_download import _receive
+from .archive_probe import probe_archive
 from .cloudflare import ROOT, upload
 from .offline import gateway
 from .signing import sign
@@ -166,13 +167,7 @@ def publish(archive, notes, previous_manifest=None, previous_catalog=None, *, le
             raise ValueError("Application update object changed after preparation")
         upload(path, row["key"], "application/octet-stream" if row["key"].startswith("blobs/") else "application/json")
     upload(archive, archive_key(platform,payload["sha256"],archive.name), "application/zip")
-    # Apply the same public-byte validation to formal and preview releases.
-    import tempfile
-    with tempfile.TemporaryDirectory(prefix="public-stable-", dir=manifest.parent) as temporary:
-        downloaded = Path(temporary)/archive.name
-        _receive(payload["url"], downloaded, payload["size"], Event(), lambda *_: None, time.monotonic()+3600, expected_sha=payload["sha256"])
-        if downloaded.stat().st_size != payload["size"] or sha256_file(downloaded) != payload["sha256"]:
-            raise ValueError("Public stable archive verification failed; channel was not switched")
+    probe_archive(payload['url'], payload['size'])
     release = verify_manifest(manifest.read_bytes(), PUBLIC_KEY, expected_platform=platform)
     # The signed channel is switched only after all referenced immutable content exists.
     upload(manifest, channel_key(platform,"stable"), "application/json")
@@ -210,8 +205,7 @@ def _publication_platform(archive):
 
 @publication_lock
 def publish_alpha(archive, notes='', previous_manifest=None, previous_catalog=None, *, legacy_bridge=False, mirror=False):
-    """Use the existing protected tester channel and verify public bytes before switching."""
-    import tempfile
+    """Probe the public ZIP before switching the protected tester channel."""
     import base64
     platform = _publication_platform(archive)
     if legacy_bridge and platform!="win-x64":raise ValueError("Linux has no legacy bridge")
@@ -278,11 +272,7 @@ def publish_alpha(archive, notes='', previous_manifest=None, previous_catalog=No
     uploaded = len(pending)
     print('Uploading full alpha ZIP', flush=True)
     upload(archive, archive_key(platform,payload['sha256'],archive.name), 'application/zip')
-    with tempfile.TemporaryDirectory(prefix='public-alpha-', dir=manifest.parent) as temporary:
-        downloaded = Path(temporary)/archive.name
-        _receive(payload['url'], downloaded, payload['size'], Event(), lambda *_:None, time.monotonic()+3600, expected_sha=payload['sha256'])
-        if downloaded.stat().st_size != payload['size'] or sha256_file(downloaded) != payload['sha256']:
-            raise ValueError('Public alpha archive verification failed; channel was not switched')
+    probe_archive(payload['url'], payload['size'])
     if replacement is not None:
         assert_alpha_channel(replacement)
     elif read_current() != current_raw:

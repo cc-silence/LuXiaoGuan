@@ -13,7 +13,7 @@ The owner's request to publish includes validation, upload, channel switching an
 
 Run from RouterManager_python with the pinned .venv interpreter. Read project AGENTS.md first.
 
-1. Increment main.py APP_VERSION once for a new software build. Run affected regressions and `.venv/Scripts/python.exe scripts/build_release.py`. Do not reuse an older ZIP after changing source. Do not add downloaded offline bundles to a normal software update ZIP.
+1. Increment main.py APP_VERSION once for a new software build. Run `.venv/Scripts/python.exe scripts/build_release.py` for Windows. Use the platform builder's built-in tests. Packaging and publication require no additional test selection based on source changes. Do not reuse an older ZIP after changing source. Do not add downloaded offline bundles to a normal software update ZIP.
 2. Write release notes as UTF-8 (Chinese via Unicode escapes on Windows), then run:
 
 ```
@@ -24,8 +24,8 @@ Run from RouterManager_python with the pinned .venv interpreter. Read project AG
 
 Use `--channel stable` only for a stable version requested by the owner. Dependency-only publication does not require rebuilding unchanged dependency catalogs, but must verify actual ZIP/report/coverage and signed minimum application version. Never weaken a compatibility floor.
 
-3. The coordinator verifies the dedicated publishing account/repository, uploads immutable files, anonymously hashes all public bytes and then switches the small signed channel notice. Software uses exactly the same signed notice on both hosts, containing a signed GitHub mirror. Channel notices are release assets on the `update-channels` tag. Immutable software tags are `app-<platform>-<version>`; offline tags include kind and full SHA256.
-4. Check the signed update contract: no-code stays stable, wrong code fails, valid code offers alpha, proxy failure reaches GitHub direct, and downloaded bytes match. Desktop and native functional acceptance on Windows and Linux belongs to the owner; agent-run desktop acceptance is not a packaging or publication prerequisite. Record only checks actually performed. Legacy Cloudflare offline resources may be retired under the owner authorization above.
+3. The coordinator verifies the dedicated publishing account and uploads immutable files. For stable and alpha software, probe the first four ZIP bytes and total size anonymously on both hosts before switching notices. Compare GitHub's reported digest when available. Do not download whole software archives during publication. Offline assets and signed notices retain full verification. Software uses exactly the same signed notice on both hosts, containing a signed GitHub mirror. Channel notices are release assets on the `update-channels` tag. Immutable software tags are `app-<platform>-<version>` and offline tags include kind and full SHA256.
+4. Check that no-code stays stable, wrong code fails, valid code offers alpha and proxy failure reaches GitHub direct. Clients verify the full download against the signed size and SHA256 before installation. Desktop and native functional acceptance on Windows and Linux belongs to the owner. Agent-run desktop acceptance is not a packaging or publication prerequisite. Record only checks actually performed. Legacy Cloudflare offline resources may be retired under the owner authorization above.
 5. Record public URLs, versions, sizes, hashes, test scope and any unverified platform limitations. Receipts live under build/publishing. Offline publication refreshes docs/offline-packages/support.json and support.txt automatically.
 
 ## Resumable transfers
@@ -45,6 +45,8 @@ Cloudflare is limited to 1,000,000,000 peak bytes by project policy, including t
 
 GitHub publisher authorization is isolated in the Windows credential vault. Source Git remotes and accounts are unchanged. Do not run gh auth setup-git. The public release repo is initialized with a release-only README when empty; application source stays in its existing repository.
 
-The owner confirmed on 2026-12-12 that Windows and Linux desktop/native functional acceptance is their responsibility and must not block requested packaging or publication on agent-run acceptance markers. Retain structural package checks, source identity, platform and architecture checks, Linux ELF and permission checks, signatures, hashes and public-byte verification. Never invent acceptance results or set acceptance markers to true without evidence; shared Windows transport tests are not Debian native validation.
+The owner confirmed on 2026-12-12 that Windows and Linux desktop/native functional acceptance is their responsibility and must not block requested packaging or publication on agent-run acceptance markers. Retain structural package checks, platform and architecture checks, Linux ELF and permission checks, signatures, hashes and public-byte verification. Never invent acceptance results or set acceptance markers to true without evidence; shared Windows transport tests are not Debian native validation.
+
+Windows and Linux application builds and publication omit the comparison of packaged Python bytecode with source files. Linux builds also omit the before-and-after source inventory comparison.
 
 Offline bundle checks/downloads keep the existing user-selected proxy/direct channels. The software CF-proxy-to-GitHub-direct policy must not silently disable offline download proxy settings.

@@ -56,7 +56,7 @@ def publish_app(archive, notes, previous_manifest=None, previous_catalog=None, *
     if release_channel(payload['version'])!=channel:raise ValueError('Requested channel differs from archive version')
     gh.ensure_repository()
     url=gh.upload_immutable('app-'+payload['platform']+'-'+payload['version'],archive,prerelease=channel=='alpha')
-    _receipt(manifest.parent,status='github-archive-verified',version=payload['version'],archive_url=url)
+    _receipt(manifest.parent,status='github-archive-probed',version=payload['version'],archive_url=url)
     publish=application.publish_alpha.__wrapped__ if channel=='alpha' else application.publish.__wrapped__
     # A retry after CF success must finish GitHub instead of rejecting the same version.
     from .storage_api import StorageAPI
@@ -76,6 +76,7 @@ def publish_app(archive, notes, previous_manifest=None, previous_catalog=None, *
             if current!=manifest.read_bytes():raise ValueError('Existing same-version CF channel has different signed content')
             already=True
     if already:
+        application.probe_archive(payload['url'],payload['size'])
         result=dict(status='published-and-client-verified',channel=channel,version=payload['version'],
                     archive_url=payload['url'],sha256=payload['sha256'],size=payload['size'],
                     manifest_url=gateway()+manifest_endpoint(payload['platform']))
@@ -88,7 +89,8 @@ def publish_app(archive, notes, previous_manifest=None, previous_catalog=None, *
         raise ValueError('Both hosts must reference exactly the same verified archive')
     name=payload['platform']+'-'+channel+'.json'
     github_manifest=gh.switch_channel(name,manifest)
-    result.update(github_manifest_url=github_manifest,github_archive_url=url,cloudflare_offline_preserved=True)
+    result.update(github_manifest_url=github_manifest,github_archive_url=url,cloudflare_offline_preserved=True,
+                  public_archive_check='zip-header-and-size')
     _receipt(manifest.parent,**result)
     gh.retire_slot('app-'+payload['platform']+'-', 'app-'+payload['platform']+'-'+payload['version'],channel)
     return result

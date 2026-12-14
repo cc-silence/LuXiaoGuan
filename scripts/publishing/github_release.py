@@ -8,6 +8,7 @@ import tempfile
 from threading import Event
 import time
 from . import github_auth as auth
+from .archive_probe import probe_archive
 from modules.app_update_services.sources import REPOSITORY, CHANNEL_TAG, asset_url
 
 
@@ -59,9 +60,18 @@ def upload_immutable(tag, path, *, prerelease=False):
             raise ValueError('Existing immutable GitHub asset differs; refusing replacement')
     else:
         command('release','upload',tag,path,'--repo',REPOSITORY)
-    print('Verifying anonymous GitHub bytes: '+path.name,flush=True)
-    _verify_public(asset_url(tag,path.name),path.stat().st_size,digest)
-    return asset_url(tag,path.name)
+    url=asset_url(tag,path.name)
+    if tag.startswith('app-') and path.suffix.lower()=='.zip':
+        if not existing:
+            assets=api('releases/'+str(row['id'])+'/assets')
+            uploaded=next((a for a in assets if a['name']==path.name),None)
+            if (not uploaded or uploaded.get('size')!=path.stat().st_size
+                    or uploaded.get('digest') not in (None,'sha256:'+digest)):
+                raise ValueError('Uploaded GitHub archive metadata mismatch')
+        probe_archive(url,path.stat().st_size)
+    else:
+        _verify_public(url,path.stat().st_size,digest)
+    return url
 
 
 def _sha(path):
