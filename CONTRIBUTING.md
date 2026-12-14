@@ -29,7 +29,7 @@ git -c http.sslbackend=openssl push -u origin main
 
 ## 检查和审核
 
-在 Windows、Python 3.10 环境安装 requirements-ci.txt 后，可运行与改动相关的测试。完整离线回归使用：
+负责人已在本地测试，推送前不再强制运行完整离线回归，也不再按改动额外挑选测试。需要自查时可在 Windows、Python 3.10 环境安装 requirements-ci.txt 后运行：
 
 ```powershell
 python scripts/ci_repository_check.py
@@ -41,7 +41,7 @@ GitHub 自动执行源码检查、Python 语法检查和 Windows 离线回归，
 
 涉及路由器的新增或修改功能，必须核对官方 OpenWrt 19.07、21.02、22.03、23.05、24.10、25.12 的能力和返回格式。配置写入要验证取消、断线、冲突和失败回滚。视觉变化按 AGENTS.md 先沟通，交付时说明明暗主题与缩放的实际检查结果。
 
-选择 PR 时，其他人的 PR 需要 @cc-silence 审核；新增提交会使旧批准失效。负责人自己的 PR 免去自审。直接推送和 PR 都须执行适用检查，失败或未验证必须如实记录；自动检查和主线历史保护不会因取消强制 PR 而免除。
+选择 PR 时，其他人的 PR 需要 @cc-silence 审核；新增提交会使旧批准失效。负责人自己的 PR 免去自审。自动化检查由 GitHub 在推送后执行，失败或未验证必须如实记录；主线历史保护不因取消强制 PR 而免除。
 
 本地没有额外提交且工作区干净时，用 git pull --ff-only 或 git merge --ff-only 更新；快进只是移动分支指针，不创建合并提交。存在未提交修改时先检查并保护，不覆盖、不丢弃。
 
