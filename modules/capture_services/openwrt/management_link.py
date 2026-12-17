@@ -166,15 +166,20 @@ def parse_management_link(text):
 
 
 def read_management_link(runner, cancel_event=None):
+    journal = getattr(runner, "operation_diagnostics", None)
+    epoch = getattr(journal, "epoch", None)
+    if type(epoch) is not int:
+        epoch = None
     result = runner.run("management_link_probe", MANAGEMENT_LINK_COMMAND, 12, cancel_event)
     require_command_completion(result)
     link = parse_management_link(result.stdout) if result.exit_code == 0 else ManagementLink(reason="probe_failed")
-    journal = getattr(runner, "operation_diagnostics", None)
     if journal is not None:
         journal.record("management_link", operation="ssh_return_path", source="router_route_fdb",
                        status=link.status, transport=link.status, reason=link.reason)
         if link.status == "unknown":
             from .management_link_evidence import summarize_link_probe
+            from .management_link_diagnostics import collect_link_failure
+            collect_link_failure(runner, result, epoch, cancel_event, reason=link.reason)
             journal.record("management_link", operation="ssh_return_path", source="router_route_fdb",
                            status="failed", transport=link.status, reason=link.reason,
                            exit_code=result.exit_code, **summarize_link_probe(result.stdout))

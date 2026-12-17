@@ -4,6 +4,7 @@ READ_ONLY_COMMANDS = frozenset({
     "read_monitor_status", "read_monitor_link",
     "password_recovery_changes", "password_restore_config_check",
     "password_restore_wireless_check", "password_restore_network_check",
+    "management_link_failure_probe",
 })
 
 

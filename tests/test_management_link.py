@@ -56,14 +56,43 @@ class ManagementLinkTests(unittest.TestCase):
         self.assertEqual(row['link_brctl_available'], 1)
         self.assertEqual(row['link_neighbor_usable'], 1)
         self.assertGreater(row['link_interfaces_rows'], 0)
+        detail = data['management_link_details'][-1]
+        self.assertTrue(detail['valid'])
+        self.assertIn('brctl', detail['sections'])
         self.assertNotIn(MAC, json.dumps(data))
         self.assertNotIn('192.168.1.2', json.dumps(data))
 
+    def test_failure_detail_preserves_peer_bridge_row_shape_without_addresses(self):
+        import json
+        from modules.capture_services.openwrt.management_link_evidence import detail_link_probe
+        text = report(fdb='', brctl='2 '+MAC+' no 0.00').replace(
+            '__MGLINK_INTERFACES__',
+            '__MGLINK_TOOLS__\nip=1\nbridge=0\nbrctl=1\n'
+            '__MGLINK_INTERFACES__')
+        detail = detail_link_probe(text)
+        serialized = json.dumps(detail)
+        self.assertTrue(detail['valid'])
+        self.assertTrue(any(row.get('peer') and row.get('port_number') == 2
+                            and row.get('mac_column') == 1 for row in detail['sections']['brctl']))
+        self.assertNotIn(MAC, serialized)
+        self.assertNotIn('192.168.1.2', serialized)
+
     def test_ethernet_over_bridge_and_vlan_is_safe_regardless_of_pc_wifi(self):
-        link = parse_management_link(report())
+        backend = runner(report())
+        link = read_management_link(backend)
         self.assertEqual((link.status, link.interface, link.phy), ("wired","eth0",""))
+        self.assertEqual([call.args[0] for call in backend.run.call_args_list], ["management_link_probe"])
         require_management_link(runner(report()),"phy0")
         require_management_link(runner(report()),"phy1")
+
+    def test_failed_resolution_adds_only_read_only_followup_and_keeps_blocked(self):
+        backend = runner(report(fdb="", brctl=""))
+        link = read_management_link(backend)
+        self.assertEqual(link.status, "unknown")
+        self.assertEqual([call.args[0] for call in backend.run.call_args_list],
+                         ["management_link_probe", "management_link_failure_probe"])
+        self.assertIn("bridge fdb show br", backend.run.call_args_list[1].args[1])
+        self.assertIn("brctl --help", backend.run.call_args_list[1].args[1])
 
     def test_actual_wireless_phy_blocks_even_if_task_band_or_name_matches_another_radio(self):
         text = report(port="phy0-ap0")

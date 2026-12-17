@@ -21,7 +21,9 @@ SAFE_VALUES = {
         "native_identity_unavailable", "configuration_untouched"}),
 }
 SAFE_VALUES["operation"] |= {"ssh_liveness", "verify_process_stop"}
+SAFE_VALUES["operation"] |= {"ssh_return_path", "ssh_return_path_diagnostic"}
 SAFE_VALUES["reason"] |= {"channel_open_failure", "process_absent", "process_stop_unconfirmed"}
+SAFE_VALUES["reason"] |= {"diagnostic_probe", "diagnostic_probe_error"}
 SAFE_VALUES["reason"] |= {"process_state_" + state for state in ("R", "S", "D", "Z", "T", "I")}
 from .verification_diagnostics import RESTORE_OPERATIONS, RESTORE_STAGES, RESTORE_REASONS
 SAFE_VALUES["operation"] |= RESTORE_OPERATIONS
@@ -48,7 +50,7 @@ SAFE_VALUES["stage"] |= NETWORK_STAGES
 SAFE_VALUES["reason"] |= NETWORK_REASONS
 SAFE_VALUES["connection_reason"] = NETWORK_REASONS
 SAFE_VALUES["selection_source"] = frozenset({"ssh_socket","system_route","unknown"})
-SAFE_VALUES["source"] = frozenset({"session_apply", "direct_toggle", "repair"})
+SAFE_VALUES["source"] = frozenset({"session_apply", "direct_toggle", "repair", "router_route_fdb"})
 SAFE_VALUES["interface_state"] = frozenset({"active", "inactive", "unknown", "missing"})
 SAFE_VALUES["scan_target"] = frozenset({"radio", "interface"})
 SAFE_VALUES["scan_error"] = frozenset({"scan_native", "scan_interface_read", "scan_no_interface", "scan_interface_busy", "scan_recovery", "radio", "response", "transport", "timeout", "disconnected", "scan_format", "rpc_iwinfo_scan", "rpc_iwinfo_info", "other"})
@@ -107,10 +109,10 @@ NUMBER_FIELDS = frozenset({"id", "errno", "winerror", "operation_id", "elapsed_s
     "rejected_rows", "frequency_rows", "band_rows", "legacy_rows", "configured_radios", "identified_radios", "physical_radios"}) | NETWORK_NUMBERS | {"snapshot_cached", "rollback_seconds", "confirm_reserve_seconds", "radio_up", "runtime_pending", "interface_present", "interface_up", "configuration_pending", "identity_pending", "frequency", "radio_disabled", "retry_setup_failed", "cac_active", "cac_seconds", "requested_enabled", "configured_enabled", "ap_control_available", "kernel_ap_started", "ap_carrier"}
 
 NUMBER_FIELDS |= {"link_report_valid", "link_route_rows", "link_neigh_rows", "link_fdb_rows",
-                  "link_brctl_rows", "link_interfaces_rows", "link_neighbor_usable",
-                  "link_bridge_count", "link_port_count", "link_lower_count",
-                  "link_ip_available", "link_bridge_available", "link_brctl_available",
-                  "link_neighbor_mac_count", "link_fdb_peer_rows", "link_brctl_peer_rows"}
+                   "link_brctl_rows", "link_interfaces_rows", "link_neighbor_usable",
+                   "link_bridge_count", "link_port_count", "link_lower_count",
+                   "link_ip_available", "link_bridge_available", "link_brctl_available",
+                   "link_neighbor_mac_count", "link_fdb_peer_rows", "link_brctl_peer_rows"}
 
 NUMBER_FIELDS |= set(READINESS_FLAGS) | set(READINESS_NUMBERS) | CONTROL_NUMBERS
 
@@ -161,6 +163,7 @@ class OperationDiagnostics:
         self._workflows = deque(maxlen=MAX_WORKFLOWS)
         self._management = deque(maxlen=MAX_MANAGEMENT)
         self._management_failures = deque(maxlen=MAX_MANAGEMENT_FAILURES)
+        self._management_link_details = deque(maxlen=8)
         self._action_failures = {}
         self._configuration = deque(maxlen=MAX_CONFIGURATION)
         self._configuration_failures = deque(maxlen=MAX_CONFIGURATION_FAILURES)
@@ -183,6 +186,7 @@ class OperationDiagnostics:
                 self._workflows.clear()
                 self._management.clear()
                 self._management_failures.clear()
+                self._management_link_details.clear()
                 self._action_failures.clear()
                 self._configuration.clear()
                 self._configuration_failures.clear()
@@ -300,6 +304,13 @@ class OperationDiagnostics:
             if expected_epoch == self._epoch:
                 self._capture_evidence.append(bucket, row, self._identity)
 
+    def management_link_detail(self, detail, expected_epoch=None):
+        from .management_link_evidence import sanitize_link_probe_detail
+        with self._lock:
+            if expected_epoch is not None and expected_epoch != self._epoch:
+                return
+            self._management_link_details.append(sanitize_link_probe_detail(detail))
+
     def health_sample(self, data, phase, expected_epoch):
         with self._lock:
             if expected_epoch == self._epoch:
@@ -328,6 +339,7 @@ class OperationDiagnostics:
                     "workflows": deepcopy(list(self._workflows)),
                     "management": deepcopy(list(self._management)),
                     "management_failures": deepcopy(list(self._management_failures)),
+                    "management_link_details": deepcopy(list(self._management_link_details)),
                     "action_failures": deepcopy(list(self._action_failures.values())),
                     "configuration": deepcopy(list(self._configuration)),
                     "configuration_failures": deepcopy(list(self._configuration_failures))}
@@ -352,6 +364,11 @@ def sanitized_operation_evidence(data, masker):
     result = {"schema_version": 1}
     from .capture_evidence import sanitize_capture_evidence
     result["capture_evidence"] = sanitize_capture_evidence(data.get("capture_evidence", {}), masker)
+    from .management_link_evidence import sanitize_link_probe_detail
+    details = data.get("management_link_details", [])
+    if not isinstance(details, list) or len(details) > 8:
+        raise ValueError("management link diagnostic limit exceeded")
+    result["management_link_details"] = [sanitize_link_probe_detail(row) for row in details]
     from .router_health_evidence import sanitize_health
     result["router_health"] = sanitize_health(data.get("router_health", {}), masker)
     from modules.platform_services.network_policy import sanitized_policy_rows

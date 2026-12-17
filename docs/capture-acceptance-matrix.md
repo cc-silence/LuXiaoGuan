@@ -1,5 +1,18 @@
 # 抓包验收矩阵
 
+## 2026-12-17 Management path failure evidence (CAP-09)
+
+When SSH return-path resolution is unknown, preserve the original probe and run one
+bounded, read-only follow-up for route, neighbor, bridge FDB, `brctl --help` /
+`showmacs`, and sysfs bridge-port ownership. Exported details use per-section field
+allowlists; IP addresses, MAC addresses, custom interface names, and arbitrary tool
+output are omitted. Successful resolution keeps the previous single-probe path;
+unresolved paths remain blocked. 48 focused offline checks pass; real routers and
+Debian 12 are pending; Windows 实机待复测.
+OpenWrt 19.07 BusyBox 1.30.1 source confirms `brctl` has no `showmacs`; the runtime
+help is therefore captured instead of inferring capability from the executable's
+presence. See [management path evidence record](management-link-diagnostics-20261217.md).
+
 ## 2026-12-12 Relocation missing exit status
 
 Missing SSH exit status now reaches the existing transport reconnect verification
