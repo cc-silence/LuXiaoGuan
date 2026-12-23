@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""Debian 12/13 onedir candidate; never collect a Windows updater or local config."""
+"""linux_mint (Linux Mint 21/22, built on Ubuntu 22.04) onedir candidate; never collect a Windows updater or local config."""
 import sys
 from pathlib import Path
 ROOT=Path(SPECPATH)

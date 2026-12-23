@@ -1,0 +1,6 @@
+# linux_mint variant: Linux Mint 21/22 (built on Ubuntu 22.04, glibc 2.35,
+# system Python 3.10). Same pinned application dependencies as linux_debian;
+# only the build host differs. Windows requirements stay unchanged.
+-r requirements.txt
+SecretStorage==3.3.3
+jeepney==0.9.0

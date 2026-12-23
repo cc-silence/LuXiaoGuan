@@ -1,4 +1,9 @@
-"""Sync RouterManager_python to WSL native ext4 disk, build Linux release, and copy ZIP back."""
+"""Sync RouterManager_python to WSL native ext4 disk, build a Linux variant release, and copy ZIP back.
+
+linux_debian (default) builds in the RouterManager-Debian12 distro with its
+verified private interpreter. linux_mint builds in Ubuntu-22.04 (Linux Mint
+21 base) with the project virtual environment at <workdir>/venv.
+"""
 import argparse
 from pathlib import Path
 import re
@@ -6,6 +11,10 @@ import shlex
 import subprocess
 import sys
 import time
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 
 EXCLUDES = (
@@ -34,9 +43,16 @@ def _to_wsl_path(win_path: Path) -> str:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Fast Linux release build for RouterManager via WSL native ext4 disk")
-    parser.add_argument("--distro", default="RouterManager-Debian12", help="WSL distro name")
-    parser.add_argument("--workdir", default="~/routermanager-build-review-20261209", help="Reusable native WSL build root")
+    parser.add_argument("--variant", default="linux_debian",
+                        choices=("linux_debian", "linux_mint"),
+                        help="Linux release variant (default: linux_debian)")
+    parser.add_argument("--distro", default=None, help="WSL distro name (default per variant)")
+    parser.add_argument("--workdir", default=None, help="Reusable native WSL build root (default per variant)")
     args = parser.parse_args(argv)
+    from scripts.linux_variants import get_variant
+    variant = get_variant(args.variant)
+    args.distro = args.distro or variant["wsl_distro"]
+    args.workdir = args.workdir or variant["wsl_workdir"]
     if not re.fullmatch(r"(?:~/[A-Za-z0-9_./-]+|/[A-Za-z0-9_./-]+)", args.workdir):
         parser.error("--workdir must be a simple home-relative or absolute Linux path")
     if ".." in Path(args.workdir.replace("~/", "home/")).parts:
@@ -62,12 +78,15 @@ def main(argv=None) -> int:
         f"command -v rsync >/dev/null 2>&1 || {{ echo 'rsync is required; refusing unsafe fallback sync' >&2; exit 2; }}\n"
         f"rsync -a --delete {excludes} {shlex.quote(wsl_src)}/ {wsl_dst}/\n"
         f"cd {wsl_dst}\n"
-        f"PY=$(awk -F '\"' '$2 == \"executable\" {{print $4; exit}}' build/debian12/python-runtime/current.json)\n"
-        f"\"$PY\" scripts/build_linux_release.py --build --delivery-root {shlex.quote(wsl_src)}\n"
+        + (f"PY=$(awk -F '\"' '$2 == \"executable\" {{print $4; exit}}' build/debian12/python-runtime/current.json)\n"
+           if variant["name"] == "linux_debian" else
+           f"PY={args.workdir.rstrip('/')}/venv/bin/python\n"
+           "[ -x \"$PY\" ] || { echo 'linux_mint venv missing; create it with the Ubuntu 22.04 system Python 3.10 and install requirements-linux_mint-ci.txt' >&2; exit 2; }\n")
+        + f"\"$PY\" scripts/build_linux_release.py --build --variant {variant['name']} --delivery-root {shlex.quote(wsl_src)}\n"
     )
 
     started = time.monotonic()
-    print(f"[RouterManager WSL Fast Build] distro={args.distro}, src={wsl_src}")
+    print(f"[RouterManager WSL Fast Build] variant={variant['name']}, distro={args.distro}, src={wsl_src}")
     # PowerShell/Windows text pipes may translate LF to CRLF. Bash receives
     # the build script through stdin, so send bytes to preserve Unix endings.
     proc = subprocess.run(["wsl.exe", "-d", args.distro, "--exec", "bash", "-s"],

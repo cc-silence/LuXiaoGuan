@@ -1,4 +1,4 @@
-"""Native Debian candidate acceptance and release descriptor; never uploads or changes a channel."""
+"""Native Linux candidate acceptance and release descriptor; never uploads or changes a channel."""
 import argparse
 import json
 import os
@@ -20,9 +20,11 @@ from modules.app_update_services.catalog import BASELINE
 from modules.release_identity import archive_root
 
 
-def accept(report_path):
-    runtime=inspect_runtime()
-    if not runtime.get('ready'):raise ValueError('Run acceptance with the private Debian 12 interpreter')
+def accept(report_path,variant=None):
+    from scripts.linux_variants import get_variant
+    variant=get_variant(variant)
+    runtime=inspect_runtime(variant['name'])
+    if not runtime.get('ready'):raise ValueError('Run acceptance on the '+variant['label']+' build host')
     if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')) or os.environ.get('QT_QPA_PLATFORM') in {'offscreen','minimal'}:
         raise ValueError('A real desktop session is required for release acceptance')
     report_path=Path(report_path).absolute()
@@ -61,7 +63,7 @@ def accept(report_path):
         run_build([str(home/'installed/LuXiaoGuan'),'--linux-install','--uninstall'],logs,'uninstall',180,env)
         if marker.read_bytes()!=b'preserve' or (home/'installed/LuXiaoGuan').exists():raise ValueError('Install/uninstall preservation check failed')
     if file_sha256(archive)!=report['sha256']:raise ValueError('Archive changed during acceptance')
-    descriptor=dict(schema=1,product='RouterManager',platform='linux-x64',version=report['version'],archive=archive.name,
+    descriptor=dict(schema=1,product='RouterManager',platform='linux-x64',variant=variant['name'],version=report['version'],archive=archive.name,
                     size=archive.stat().st_size,sha256=report['sha256'],native_validated=True,desktop_validated=True,
                     verification='Native file/process regressions and frozen GUI startup/install/uninstall in inherited desktop session; real router/keyring/tray acceptance is separate')
     from scripts.release_metadata import metadata_path
@@ -72,7 +74,9 @@ def accept(report_path):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--candidate-report',type=Path,required=True)
-    print(json.dumps(accept(parser.parse_args().candidate_report),indent=2))
+    parser.add_argument('--variant',default='linux_debian',choices=('linux_debian','linux_mint'))
+    args=parser.parse_args()
+    print(json.dumps(accept(args.candidate_report,args.variant),indent=2))
 
 
 if __name__=='__main__':main()

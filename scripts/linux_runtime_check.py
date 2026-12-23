@@ -1,7 +1,9 @@
-"""Read-only admission checks for a Debian 12/13 build host.
+"""Read-only admission checks for a Linux build host, per release variant.
 
-Two Linux profiles are admitted: the reviewed private CPython 3.10 / Qt 6.3.2
+linux_debian admits two profiles: the reviewed private CPython 3.10 / Qt 6.3.2
 build, and the Debian 13 (trixie) system CPython 3.13 / Qt 6.8.2 build.
+linux_mint admits the Ubuntu 22.04 (Linux Mint 21 base, also runs on Mint 22)
+system CPython 3.10 with the same pinned Qt 6.3.2 wheel set.
 Windows requirements stay unchanged."""
 import argparse
 import json
@@ -12,6 +14,9 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from scripts.linux_variants import get_variant
 # This Linux profile changes only after wheel and native SDK review.
 REVIEWED_QT_VERSION = "6.3.2"
 # Debian 13 (trixie) system Qt, shipped as python3-pyside6 6.8.2.1 / Qt 6.8.2.
@@ -56,8 +61,23 @@ print(json.dumps({'versions': versions, 'errors': errors}))
 '''
 
 
-def host_errors(system, release, version, implementation, machine):
+def host_errors(system, release, version, implementation, machine, variant=None):
+    variant = get_variant(variant)
     errors = []
+    if variant['name'] == 'linux_mint':
+        if system != 'Linux':
+            errors.append('Run on the Ubuntu 22.04 / Linux Mint 21 or 22 Linux build host.')
+        release_id = release.get('ID')
+        release_version = release.get('VERSION_ID') or ''
+        mint_ok = release_id == 'linuxmint' and release_version.split('.')[0] in ('21', '22')
+        ubuntu_ok = release_id == 'ubuntu' and release_version == '22.04'
+        if not (mint_ok or ubuntu_ok):
+            errors.append('The linux_mint build target is Linux Mint 21/22 (built on Ubuntu 22.04), not another derivative.')
+        if implementation != 'CPython' or tuple(version[:2]) != (3, 10):
+            errors.append('Use the Ubuntu 22.04 / Mint 21 system CPython 3.10; do not replace system Python.')
+        if machine.lower() not in ('x86_64', 'amd64'):
+            errors.append('The confirmed linux_mint target requires Intel/AMD x86-64.')
+        return errors
     if system != 'Linux':
         errors.append('Run on the Debian 12 or 13 Linux build host.')
     if release.get('ID') != 'debian' or release.get('VERSION_ID') not in ('12', '13'):
@@ -120,7 +140,8 @@ def probe_dependencies(requirements, timeout=45):
         return {'versions': {}, 'errors': ['Dependency probe returned an invalid report.']}
 
 
-def inspect_runtime():
+def inspect_runtime(variant=None):
+    variant = get_variant(variant)
     try:
         release = platform.freedesktop_os_release() if sys.platform.startswith('linux') else {}
     except OSError:
@@ -129,12 +150,12 @@ def inspect_runtime():
             'python': list(sys.version_info[:3]), 'implementation': platform.python_implementation(),
             'architecture': platform.machine(), 'executable': sys.executable}
     errors = host_errors(host['system'], release, host['python'],
-                         host['implementation'], host['architecture'])
-    report = {'stage': 'runtime-admission', 'host': host, 'versions': {}, 'errors': errors,
+                         host['implementation'], host['architecture'], variant['name'])
+    report = {'stage': 'runtime-admission', 'variant': variant['name'], 'host': host, 'versions': {}, 'errors': errors,
               'application_validated': False}
     if not errors:
-        requirements = pinned_requirements(ROOT / 'requirements-linux.txt')
-        if release.get('VERSION_ID') == '13' and tuple(host['python'][:2]) == SYSTEM_PYTHON:
+        requirements = pinned_requirements(ROOT / variant['requirements'])
+        if variant['name'] == 'linux_debian' and release.get('VERSION_ID') == '13' and tuple(host['python'][:2]) == SYSTEM_PYTHON:
             # Debian 13 system packages replace the pinned wheel set; only the
             # Qt version is still checked, by importability plus qVersion().
             requirements = {'PySide6': SYSTEM_QT_VERSION}
@@ -146,9 +167,12 @@ def inspect_runtime():
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--report', type=Path, help='Optional JSON evidence file')
+    parser.add_argument('--variant', default='linux_debian',
+                        choices=('linux_debian', 'linux_mint'),
+                        help='Linux release variant to admit (default: linux_debian)')
     args = parser.parse_args(argv)
     try:
-        report = inspect_runtime()
+        report = inspect_runtime(args.variant)
     except (OSError, ValueError) as exc:
         report = {'stage': 'runtime-admission', 'ready': False,
                   'application_validated': False, 'errors': [str(exc)]}

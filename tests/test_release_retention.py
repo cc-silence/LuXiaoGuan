@@ -152,6 +152,14 @@ class PlatformRetentionTests(unittest.TestCase):
         self.assertIsNotNone(identity)
         self.assertEqual(identity[0], "linux-x64")
         self.assertEqual(identity[1][1], 1)
+        for tag in ("linux_debian-x64", "linux_mint-x64"):
+            variant_archive = (
+                "files/linux-x64/" + "b" * 64 +
+                "/LuXiaoGuan_v1.3.8_alpha_" + tag + "_20261223_120000.zip"
+            )
+            variant_identity = storage.archive_identity(variant_archive)
+            self.assertIsNotNone(variant_identity, tag)
+            self.assertEqual(variant_identity[0], "linux-x64")
 
     def test_missing_current_archive_blocks_all_deletion(self):
         self.api.rows.pop(next(iter(self.current.values())))

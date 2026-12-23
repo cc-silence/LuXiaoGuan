@@ -11,6 +11,9 @@ import stat
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys
+if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
+from scripts.linux_variants import VARIANTS, stage_roots
 STAGE = re.compile(r'[0-9]+(?:\.[0-9]+)*(?:_[a-z0-9]+)?_([0-9]{8}_[0-9]{6})')
 OFFLINE_PARTS = ('bundle', 'metadata', 'http-cache', 'completed_profiles')
 
@@ -268,10 +271,16 @@ LINUX_CANDIDATE = re.compile(r'[0-9]+(?:\.[0-9]+)*(?:_[a-z0-9]+)?_[0-9]{8}_[0-9]
 LINUX_COMPLETE = 'candidate-built-desktop-acceptance-pending'
 
 
+def _linux_bases(root):
+    bases = []
+    for name in VARIANTS:
+        bases.extend(root / relative for relative in stage_roots(name))
+    return bases
+
+
 def _linux_stage(root, stage):
     root = Path(root).resolve(strict=True); stage = Path(stage).absolute()
-    base = root / 'build/debian12/releases'
-    if stage.parent != base or not LINUX_CANDIDATE.fullmatch(stage.name) or stage.resolve() != stage:
+    if stage.parent not in _linux_bases(root) or not LINUX_CANDIDATE.fullmatch(stage.name) or stage.resolve() != stage:
         raise ValueError('Unexpected Linux candidate cleanup target')
     for path in (stage, *stage.parents):
         if path == root: break
@@ -292,9 +301,28 @@ def _linux_stage(root, stage):
 
 
 def cleanup_linux_candidates(root, keep_stage=None, *, keep_failed=None, apply=True):
-    """Keep one verified Linux candidate, independently of Windows releases."""
-    root = Path(root).resolve(); base = root / 'build/debian12/releases'
-    if not base.is_dir(): return dict(retained=None, paths=[])
+    """Keep one verified candidate per Linux variant, independently of Windows releases.
+
+    Only the stage root containing the retained/failed candidate is pruned;
+    the other variant's candidates and the legacy pre-rename Debian root are
+    never deleted by a build of a different variant.
+    """
+    root = Path(root).resolve()
+    anchor = keep_stage if keep_stage is not None else keep_failed
+    if anchor is not None:
+        bases = [Path(anchor).absolute().parent]
+    else:
+        bases = [base for base in _linux_bases(root) if base.is_dir()]
+    if not bases or not any(base.is_dir() for base in bases):
+        return dict(retained=None, paths=[])
+    results = [ _cleanup_linux_base(root, base, keep_stage, keep_failed, apply)
+                for base in bases if base.is_dir() ]
+    retained = next((row['retained'] for row in results if row['retained']), None)
+    return dict(retained=retained,
+                paths=[path for row in results for path in row['paths']])
+
+
+def _cleanup_linux_base(root, base, keep_stage, keep_failed, apply):
     rows = []
     for stage in base.iterdir():
         if not LINUX_CANDIDATE.fullmatch(stage.name): continue
@@ -340,9 +368,12 @@ def cleanup_failed_linux_candidate(root, stage):
     for path in paths:
         if path.is_symlink() or not path.is_dir(): raise ValueError('Unexpected failed build directory')
     version, date, clock, run = stage.name.rsplit('_', 3)
-    archive = stage / ('LuXiaoGuan_v' + version + '_linux-x64_' + date + '_' + clock + '.zip')
-    if archive.exists() and (archive.is_symlink() or not archive.is_file()):
-        raise ValueError('Unexpected failed candidate archive')
+    tags = ['linux-x64'] + [variant['archive_tag'] for variant in VARIANTS.values()]
+    archives = [stage / ('LuXiaoGuan_v' + version + '_' + tag + '_' + date + '_' + clock + '.zip')
+                for tag in tags]
+    for archive in archives:
+        if archive.exists() and (archive.is_symlink() or not archive.is_file()):
+            raise ValueError('Unexpected failed candidate archive')
     for path in paths: shutil.rmtree(path)
-    archive.unlink(missing_ok=True)
+    for archive in archives: archive.unlink(missing_ok=True)
     return cleanup_linux_candidates(root, keep_failed=stage)

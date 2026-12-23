@@ -1,4 +1,6 @@
-"""Build the agreed private Python on Debian 12 without changing system Python."""
+"""Build the agreed private Python on Debian 12 (linux_debian only) without changing system Python.
+
+linux_mint uses the Ubuntu 22.04 system Python 3.10 and never runs this."""
 import argparse
 import hashlib
 import json

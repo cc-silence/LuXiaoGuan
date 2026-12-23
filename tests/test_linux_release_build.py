@@ -18,7 +18,9 @@ class LinuxBuildAdmissionTests(unittest.TestCase):
 
     def test_plan_is_read_only_and_does_not_claim_acceptance(self):
         value=builder.plan(self.root)
-        self.assertEqual(value['platform'],'linux-x64');self.assertEqual(value['version'],'1.0.21_alpha')
+        self.assertEqual(value['platform'],'linux-x64');self.assertEqual(value['variant'],'linux_debian');self.assertEqual(value['version'],'1.0.21_alpha')
+        mint=builder.plan(self.root,'linux_mint')
+        self.assertEqual(mint['variant'],'linux_mint');self.assertEqual(mint['platform'],'linux-x64')
         self.assertFalse(value['publication']);self.assertFalse(value['desktop_validated'])
         self.assertEqual([p.name for p in self.root.iterdir()],['main.py'])
 
@@ -124,7 +126,7 @@ class LinuxBuildAdmissionTests(unittest.TestCase):
         with patch.object(cleanup,'ROOT',self.root),patch.object(builder,'ROOT',self.root),patch.object(builder,'preflight',side_effect=ValueError('no Debian')),patch.object(builder,'run_build') as run:
             with self.assertRaises(ValueError):builder.build_candidate()
             run.assert_not_called()
-        self.assertFalse((self.root/'build/debian12/releases').exists())
+        self.assertFalse((self.root/'build/linux_debian/releases').exists())
 
     def test_smoke_environment_uses_private_user_paths_without_session_credentials(self):
         with patch.dict(builder.os.environ,{'PRIVATE_PUBLISH_TOKEN':'private','DBUS_SESSION_BUS_ADDRESS':'private','PYTHONPATH':'private'}):
@@ -137,12 +139,12 @@ class LinuxBuildAdmissionTests(unittest.TestCase):
 class LinuxCandidateRetentionTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
-        self.root=Path(self.temp.name).resolve();(self.root/'build/debian12/releases').mkdir(parents=True)
+        self.root=Path(self.temp.name).resolve();(self.root/'build/linux_debian/releases').mkdir(parents=True)
         self.windows=self.root/'build/releases/windows-usable';self.windows.mkdir(parents=True)
         (self.windows/'data').write_bytes(b'Windows retained')
 
     def stage(self,stamp,status=cleanup.LINUX_COMPLETE):
-        stage=self.root/'build/debian12/releases'/('1.0.21_alpha_20261028_'+stamp+'_abcd1234');stage.mkdir()
+        stage=self.root/'build/linux_debian/releases'/('1.0.21_alpha_20261028_'+stamp+'_abcd1234');stage.mkdir()
         archive=stage/'candidate.zip'
         with zipfile.ZipFile(archive,'w') as zipped:zipped.writestr('LuXiaoGuan/test',b'fixture')
         report=dict(status=status,platform='linux-x64',archive=str(archive),sha256=cleanup.digest(archive),zip_crc_verified=True)
@@ -151,7 +153,7 @@ class LinuxCandidateRetentionTests(unittest.TestCase):
 
     def test_keep_new_verified_linux_candidate_and_preserve_windows_running_and_unknown(self):
         old,_=self.stage('100000');latest,archive=self.stage('110000');running,_=self.stage('120000','building')
-        unknown=self.root/'build/debian12/releases/user-files';unknown.mkdir()
+        unknown=self.root/'build/linux_debian/releases/user-files';unknown.mkdir()
         result=cleanup.cleanup_linux_candidates(self.root,latest)
         self.assertEqual(result['retained'],str(latest));self.assertFalse(old.exists())
         self.assertTrue(archive.is_file());self.assertTrue(running.exists());self.assertTrue(unknown.exists())
@@ -167,7 +169,7 @@ class LinuxCandidateRetentionTests(unittest.TestCase):
         for name in ('dist','pyinstaller'):
             (failed/name).mkdir();(failed/name/'temporary').write_bytes(b'reproducible')
         (failed/'freeze.log').write_text('failure evidence',encoding='utf-8')
-        incomplete=failed/'LuXiaoGuan_v1.0.21_alpha_linux-x64_20261028_110000.zip'
+        incomplete=failed/'LuXiaoGuan_v1.0.21_alpha_linux_debian-x64_20261028_110000.zip'
         incomplete.write_bytes(b'incomplete candidate archive')
         cleanup.cleanup_failed_linux_candidate(self.root,failed)
         self.assertFalse((failed/'dist').exists());self.assertFalse((failed/'pyinstaller').exists())

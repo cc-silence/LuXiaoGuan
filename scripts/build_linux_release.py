@@ -1,4 +1,4 @@
-"""Build a Debian-only candidate with a reviewed runtime; never publish or install it."""
+"""Build a linux_debian or linux_mint candidate with a reviewed runtime; never publish or install it."""
 import argparse
 import ast
 from datetime import datetime, timezone
@@ -22,6 +22,7 @@ from scripts import linux_release_layout as layout
 from modules.platform_services.terminal_library import validate_linux_library
 from modules.app_update_services.manifest import version_key
 from scripts.release_metadata import metadata_path
+from scripts.linux_variants import get_variant
 
 
 def application_version(root):
@@ -31,22 +32,30 @@ def application_version(root):
     raise ValueError('Application version is missing')
 
 
-def plan(root=ROOT):
-    return dict(platform='linux-x64',version=application_version(root),format='onedir-unix-zip-candidate',
-                requires=['Debian 12/13 x86-64','verified private Python 3.10.22+ or Debian 13 system Python 3.13',
-                          'pinned application dependencies','PyInstaller 6.20.0',
-                          'native-smoke-verified terminal with the selected runtime Qt','version-controlled assets'],
+def plan(root=ROOT,variant=None):
+    variant=get_variant(variant)
+    if variant['name']=='linux_mint':
+        requires=['Linux Mint 21/22 x86-64 (built on Ubuntu 22.04)','Ubuntu 22.04 system Python 3.10',
+                  'pinned application dependencies','PyInstaller 6.20.0',
+                  'native-smoke-verified terminal with the selected runtime Qt','version-controlled assets']
+    else:
+        requires=['Debian 12/13 x86-64','verified private Python 3.10.22+ or Debian 13 system Python 3.13',
+                  'pinned application dependencies','PyInstaller 6.20.0',
+                  'native-smoke-verified terminal with the selected runtime Qt','version-controlled assets']
+    return dict(platform='linux-x64',variant=variant['name'],version=application_version(root),format='onedir-unix-zip-candidate',
+                requires=requires,
                 publication=False,system_installation=False,desktop_validated=False,
                 native_updater_enabled=False)
 
 
-def preflight(root=ROOT):
-    report=inspect_runtime()
+def preflight(root=ROOT,variant=None):
+    variant=get_variant(variant)
+    report=inspect_runtime(variant['name'])
     if not report.get('ready'):raise ValueError('Native build admission failed: '+'; '.join(report['errors']))
     if importlib.metadata.version('PyInstaller')!='6.20.0':
         raise ValueError('Use the reviewed PyInstaller 6.20.0 build dependency')
     host=report.get('host',{})
-    system_profile=(host.get('release',{}).get('ID')=='debian'
+    system_profile=(variant['name']=='linux_debian' and host.get('release',{}).get('ID')=='debian'
                     and host.get('release',{}).get('VERSION_ID')=='13'
                     and tuple(host.get('python',[])[:2])==SYSTEM_PYTHON)
     qt_version=REVIEWED_QT_VERSION
@@ -67,13 +76,18 @@ def preflight(root=ROOT):
         if '.'.join(str(report.get('versions',{}).get('PySide6','')).split('.')[:3])!=SYSTEM_QT_VERSION:
             raise ValueError('The Debian 13 system Qt dependency was not verified')
         qt_version=SYSTEM_QT_VERSION
+    elif variant['name']=='linux_mint':
+        # Mint builds freeze the Ubuntu 22.04 system Python 3.10 from a
+        # project virtual environment; there is no private interpreter.
+        if tuple(sys.version_info[:2])!=(3,10):
+            raise ValueError('Run this builder with the Ubuntu 22.04 system Python 3.10')
     else:
-        pointer=root/'build/debian12/python-runtime/current.json'
+        pointer=root/variant['runtime_pointer']
         with pointer.open('rb') as source:raw=source.read(65537)
         if len(raw)>65536:raise ValueError('Invalid private interpreter pointer')
         record=json.loads(raw)
         executable=Path(record['executable']).resolve()
-        private=root/'build/debian12/python-runtime'
+        private=(root/variant['runtime_pointer']).parent
         if (record.get('status')!='private-runtime-verified' or not executable.is_relative_to(private)
                 or executable!=Path(sys.executable).resolve()):
             raise ValueError('Run this builder with the verified private interpreter')
@@ -95,7 +109,8 @@ def preflight(root=ROOT):
                                      '--','images','themes','bin/openwrt_compatible','tools'],timeout=15)
     if pending:raise ValueError('Version-control intended release assets before building')
     return dict(runtime=report,terminal_sha256=terminal['sha256'],qt_version=qt_version,
-                build_profile='debian13-system' if system_profile else 'debian12-private',
+                build_profile=('debian13-system' if system_profile else
+                               'mint-ubuntu2204-system' if variant['name']=='linux_mint' else 'debian12-private'),
                 debian12_validated=False)
 
 
@@ -111,19 +126,20 @@ def environment(home=None):
 
 
 @locked_build
-def build_candidate():
-    admission=preflight()
+def build_candidate(variant=None):
+    variant=get_variant(variant)
+    admission=preflight(ROOT,variant['name'])
     version=application_version(ROOT)
     stamp=datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
-    stage=ROOT/'build/debian12/releases'/(version+'_'+stamp+'_'+uuid.uuid4().hex[:8])
+    stage=ROOT/variant['stage_root']/(version+'_'+stamp+'_'+uuid.uuid4().hex[:8])
     if (not stage.resolve().is_relative_to(ROOT) or any(layout.linked(p) for p in stage.parents if p.is_relative_to(ROOT))):
         raise ValueError('Linked or escaped Linux build stage')
     stage.mkdir(parents=True)
-    report=dict(plan(),status='building',admission=admission,stage=str(stage))
+    report=dict(plan(ROOT,variant['name']),status='building',admission=admission,stage=str(stage))
     try:
         run_build([sys.executable,'-m','PyInstaller','--clean','--noconfirm',
                    '--distpath',str(stage/'dist'),'--workpath',str(stage/'pyinstaller'),
-                   str(ROOT/'RouterManager-linux.spec')],stage,'freeze',1800,environment())
+                   str(ROOT/variant['spec'])],stage,'freeze',1800,environment())
         package=stage/'dist/LuXiaoGuan'
         layout.seed_assets(ROOT,package)
         from modules.platform_services.linux_update_admission import ADMISSION,NATIVE_MODULES
@@ -142,7 +158,7 @@ def build_candidate():
             env=environment(Path(temporary))
             run_build([str(package/'LuXiaoGuan'),'--smoke-test-ssh-dependencies'],stage,'ssh-smoke',60,env)
             run_build([str(package/'LuXiaoGuan'),'--smoke-test'],stage,'gui-smoke',90,env)
-        archive=stage/('LuXiaoGuan_v'+version+'_linux-x64_'+stamp+'.zip')
+        archive=stage/('LuXiaoGuan_v'+version+'_'+variant['archive_tag']+'_'+stamp+'.zip')
         report.update(layout.make_zip(package,archive,version))
         report.update(status='candidate-built-desktop-acceptance-pending',archive=str(archive),
                       sha256=file_sha256(archive),frozen_smoke_checks=['ssh-dependencies','six-pages-and-settings'],
@@ -164,7 +180,7 @@ def build_candidate():
             report['cleanup_pending']=type(cleanup_error).__name__+': '+str(cleanup_error)
         record.write_text(json.dumps(report,indent=2,ensure_ascii=True)+'\n',encoding='utf-8')
         if report['status']=='candidate-built-desktop-acceptance-pending':
-            descriptor=dict(schema=1,product='RouterManager',platform='linux-x64',version=version,
+            descriptor=dict(schema=1,product='RouterManager',platform='linux-x64',variant=variant['name'],version=version,
                             archive=archive.name,size=archive.stat().st_size,sha256=report['sha256'],
                             native_validated=True,desktop_validated=False,
                             verification='Native updater regressions, package integrity and frozen offscreen startup passed; desktop acceptance is owned by the user')
@@ -213,9 +229,11 @@ def main(argv=None):
     action.add_argument('--plan',action='store_true',help='Read-only candidate profile')
     action.add_argument('--build',action='store_true',help='Native build; no publication or installation')
     parser.add_argument('--delivery-root',type=Path,help='Copy this build and metadata to another checkout')
+    parser.add_argument('--variant',default='linux_debian',choices=('linux_debian','linux_mint'),
+                        help='Linux release variant (default: linux_debian, the former plain linux release)')
     args=parser.parse_args(argv)
     if args.delivery_root and not args.build:parser.error('--delivery-root requires --build')
-    value=plan() if args.plan else build_candidate()
+    value=plan(ROOT,args.variant) if args.plan else build_candidate(args.variant)
     if args.delivery_root:value['delivered_archive']=deliver(value,args.delivery_root)
     print(json.dumps(value,indent=2,ensure_ascii=True))
     return 0

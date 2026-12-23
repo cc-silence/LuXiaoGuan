@@ -1,4 +1,4 @@
-"""Build the existing terminal bridge on Debian 12/13 without replacing a usable binary on failure."""
+"""Build the existing terminal bridge for a Linux variant without replacing a usable binary on failure."""
 import argparse
 import hashlib
 import json
@@ -17,13 +17,15 @@ from modules.platform_services.terminal_library import validate_linux_library
 QT_VERSION = REVIEWED_QT_VERSION
 
 
-def admit_host():
+def admit_host(variant=None):
+    from scripts.linux_variants import get_variant
+    variant = get_variant(variant)
     release = platform.freedesktop_os_release() if sys.platform.startswith("linux") else {}
     errors = host_errors(platform.system(), release, sys.version_info,
-                         platform.python_implementation(), platform.machine())
+                         platform.python_implementation(), platform.machine(), variant['name'])
     if errors:
         raise ValueError("; ".join(errors))
-    pinned_requirements(ROOT / 'requirements-linux.txt')
+    pinned_requirements(ROOT / variant['requirements'])
     from scripts.qt_runtime_contract import require_qt_runtime
     runtime = require_qt_runtime()
     return runtime['qt']
@@ -46,8 +48,8 @@ def source_inputs(source):
 from scripts.linux_build_process import run_build
 
 
-def build_linux_terminal(qt_prefix, *, root=ROOT):
-    qt_version = admit_host()  # No build directories or output mutations on a wrong host.
+def build_linux_terminal(qt_prefix, *, root=ROOT, variant=None):
+    qt_version = admit_host(variant)  # No build directories or output mutations on a wrong host.
     if not isinstance(qt_version, str):
         qt_version = QT_VERSION
     root = Path(root).resolve()
@@ -112,8 +114,10 @@ def build_linux_terminal(qt_prefix, *, root=ROOT):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--qt-prefix", required=True, type=Path)
+    parser.add_argument("--variant", default="linux_debian",
+                        choices=("linux_debian", "linux_mint"))
     args = parser.parse_args(argv)
-    print(build_linux_terminal(args.qt_prefix))
+    print(build_linux_terminal(args.qt_prefix, variant=args.variant))
 
 
 if __name__ == "__main__":

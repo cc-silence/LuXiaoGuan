@@ -25,7 +25,7 @@ _ARCHIVE = re.compile(
     r"(?P<sha>[a-f0-9]{64})/"
     r"(?:LuXiaoGuan|RouterManager)_v"
     r"(?P<version>[0-9A-Za-z._-]+?)"
-    r"(?:_(?P<file_platform>win-x64|linux-x64))?"
+    r"(?:_(?P<file_platform>win-x64|linux-x64|linux_debian-x64|linux_mint-x64))?"
     r"_[0-9]{8}_[0-9]{6}\.zip"
 )
 
@@ -66,6 +66,10 @@ def archive_identity(key):
             file_platform = groups["file_platform"]
             if dir_platform and file_platform and dir_platform != file_platform:
                 return None
+            # linux_debian/linux_mint are archive-name variants of the one
+            # linux-x64 update platform.
+            if file_platform in ("linux_debian-x64", "linux_mint-x64"):
+                file_platform = "linux-x64"
             platform = dir_platform or file_platform or "win-x64"
             version_text = groups["version"]
             version = version_key(version_text)

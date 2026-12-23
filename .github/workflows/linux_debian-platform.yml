@@ -1,10 +1,10 @@
-name: Debian 12 platform preparation
+name: linux_debian platform preparation
 'on':
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: debian12-platform-${{ github.ref }}
+  group: linux_debian-platform-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   platform:
@@ -31,12 +31,12 @@ jobs:
           persist-credentials: false
       - name: Obtain the fixed official Python source
         run: |
-          mkdir -p build/ci-debian
+          mkdir -p build/ci-linux_debian
           curl --fail --location --proto '=https' --proto-redir '=https' \
-            --connect-timeout 15 --max-time 180 --output build/ci-debian/python.tar.xz \
+            --connect-timeout 15 --max-time 180 --output build/ci-linux_debian/python.tar.xz \
             https://www.python.org/ftp/python/3.10.22/Python-3.10.22.tar.xz
       - name: Verify and build the isolated interpreter
-        run: python3 -m scripts.prepare_linux_python --source build/ci-debian/python.tar.xz
+        run: python3 -m scripts.prepare_linux_python --source build/ci-linux_debian/python.tar.xz
       - name: Select only the verified private interpreter
         run: |
           python3 - <<'PYTHON'
@@ -51,15 +51,15 @@ jobs:
               output.write('PRIVATE_PYTHON=' + str(executable) + '\n')
           PYTHON
       - name: Install the existing candidate dependencies
-        run: '"$PRIVATE_PYTHON" -m pip install -r requirements-linux-ci.txt'
+        run: '"$PRIVATE_PYTHON" -m pip install -r requirements-linux_debian-ci.txt'
       - name: Check exact native dependency imports
-        run: '"$PRIVATE_PYTHON" scripts/linux_runtime_check.py --report build/ci-debian/runtime.json'
+        run: '"$PRIVATE_PYTHON" scripts/linux_runtime_check.py --report build/ci-linux_debian/runtime.json'
       - name: Check selected platform behavior without devices or desktop certification
         run: |
           id -u routermanager-ci >/dev/null 2>&1 || useradd --create-home --shell /bin/bash routermanager-ci
           chown -R routermanager-ci:routermanager-ci "$GITHUB_WORKSPACE"
           runuser -u routermanager-ci -- "$PRIVATE_PYTHON" scripts/run_compatibility_audit.py \
-            --output build/ci-debian/platform --timeout 120 --workers 2 \
+            --output build/ci-linux_debian/platform --timeout 120 --workers 2 \
             tests.test_linux_runtime tests.test_application_paths \
             tests.test_linux_local_files tests.test_linux_credentials \
             tests.test_linux_result_presence tests.test_linux_terminal \
@@ -79,7 +79,7 @@ jobs:
           "$PRIVATE_PYTHON" - <<'PYTHON'
           import json
           from pathlib import Path
-          report = json.loads(Path('build/ci-debian/platform/summary.json').read_text())
+          report = json.loads(Path('build/ci-linux_debian/platform/summary.json').read_text())
           rows = report['modules']
           expected = {'tests.test_linux_runtime', 'tests.test_application_paths',
                       'tests.test_linux_local_files', 'tests.test_linux_credentials',
@@ -107,11 +107,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: debian12-platform-evidence
+          name: linux_debian-platform-evidence
           path: |
-            build/ci-debian/runtime.json
-            build/ci-debian/platform/*.json
-            build/ci-debian/platform/*.log
+            build/ci-linux_debian/runtime.json
+            build/ci-linux_debian/platform/*.json
+            build/ci-linux_debian/platform/*.log
             build/debian12/python-runtime/*/report.json
             build/debian12/python-runtime/*/compile/*.log
           if-no-files-found: ignore

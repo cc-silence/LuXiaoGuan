@@ -227,10 +227,12 @@ raise SystemExit(result)
 
     def test_linux_dependency_profile_and_recursive_include_rejection(self):
         root = Path(__file__).resolve().parents[1]
-        pins = linux_runtime_check.pinned_requirements(root / "requirements-linux.txt")
+        pins = linux_runtime_check.pinned_requirements(root / "requirements-linux_debian.txt")
         self.assertEqual(pins["SecretStorage"], "3.3.3")
         self.assertEqual(pins["jeepney"], "0.9.0")
         self.assertEqual(pins["PySide6"], "6.3.2")
+        mint_pins = linux_runtime_check.pinned_requirements(root / "requirements-linux_mint.txt")
+        self.assertEqual(mint_pins, pins)
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "loop.txt"
             path.write_text("-r loop.txt\n", encoding="utf-8")

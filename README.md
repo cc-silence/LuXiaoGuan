@@ -19,7 +19,7 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-打包入口为 `python scripts/build_release.py`，需要准备 PyInstaller 和原生更新程序的构建工具。发布流程见 [发布说明](docs/release-delivery.md)，维护要求见 [AGENTS.md](AGENTS.md)。
+打包入口为 `python scripts/build_release.py`，需要准备 PyInstaller 和原生更新程序的构建工具。Linux 版分 `linux_debian`（Debian 12/13）和 `linux_mint`（Linux Mint 21/22）两个变体，见 [Linux 发布变体](docs/linux-variants.md)。发布流程见 [发布说明](docs/release-delivery.md)，维护要求见 [AGENTS.md](AGENTS.md)。
 
 ## 兼容范围
 
