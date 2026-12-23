@@ -70,11 +70,11 @@ def host_errors(system, release, version, implementation, machine, variant=None)
         release_id = release.get('ID')
         release_version = release.get('VERSION_ID') or ''
         mint_ok = release_id == 'linuxmint' and release_version.split('.')[0] in ('21', '22')
-        ubuntu_ok = release_id == 'ubuntu' and release_version == '22.04'
+        ubuntu_ok = release_id == 'ubuntu' and release_version in ('22.04', '24.04')
         if not (mint_ok or ubuntu_ok):
-            errors.append('The linux_mint build target is Linux Mint 21/22 (built on Ubuntu 22.04), not another derivative.')
+            errors.append('The linux_mint build target is Linux Mint 21/22 (built on Ubuntu 22.04 for Mint 21, or Ubuntu 24.04 for Mint 22 only), not another derivative.')
         if implementation != 'CPython' or tuple(version[:2]) != (3, 10):
-            errors.append('Use the Ubuntu 22.04 / Mint 21 system CPython 3.10; do not replace system Python.')
+            errors.append('Use CPython 3.10 (Ubuntu 22.04 / Mint 21 system Python, or a standalone 3.10 on Ubuntu 24.04); do not replace system Python.')
         if machine.lower() not in ('x86_64', 'amd64'):
             errors.append('The confirmed linux_mint target requires Intel/AMD x86-64.')
         return errors

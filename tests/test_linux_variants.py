@@ -46,6 +46,7 @@ class VariantNamingTests(unittest.TestCase):
 class MintHostAdmissionTests(unittest.TestCase):
     def test_mint_and_ubuntu2204_hosts_are_admitted(self):
         for release in ({"ID": "ubuntu", "VERSION_ID": "22.04"},
+                        {"ID": "ubuntu", "VERSION_ID": "24.04"},
                         {"ID": "linuxmint", "VERSION_ID": "21.3"},
                         {"ID": "linuxmint", "VERSION_ID": "22"}):
             with self.subTest(release=release):
@@ -56,6 +57,7 @@ class MintHostAdmissionTests(unittest.TestCase):
     def test_other_hosts_are_not_certified_for_mint(self):
         cases = [
             ("Linux", {"ID": "ubuntu", "VERSION_ID": "24.04"}, (3, 12, 3)),
+            ("Linux", {"ID": "ubuntu", "VERSION_ID": "23.10"}, (3, 10, 12)),
             ("Linux", {"ID": "debian", "VERSION_ID": "12"}, (3, 10, 22)),
             ("Linux", {"ID": "linuxmint", "VERSION_ID": "20.3"}, (3, 8, 10)),
             ("Linux", {"ID": "ubuntu", "VERSION_ID": "22.04"}, (3, 11, 0)),
