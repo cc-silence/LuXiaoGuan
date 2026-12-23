@@ -89,7 +89,11 @@ def inventory(source, release, *, store=None, cancel=lambda:False, free_bytes=No
             or any(content_state(official[p])!=content_state(e) for p,e in incoming.items())):
         raise ValueError('Linux ZIP differs from its bundled baseline')
     fingerprint(source,release,check)
-    result=dict(schema=2,product='RouterManager',platform='linux-x64',version=release.version,
+    variant=getattr(release,'variant','') or embedded.get('variant') or 'linux_debian'
+    if variant not in ('linux_debian','linux_mint') or (
+            embedded.get('variant') and embedded['variant']!=variant):
+        raise ValueError('Linux ZIP variant differs from signed release')
+    result=dict(schema=2,product='RouterManager',platform='linux-x64',variant=variant,version=release.version,
                 resource_revision=release.resource_revision,files=sorted(entries,key=lambda e:e['path']),
                 retired=embedded.get('retired',[]),migrations=[],delivery_mode='full-package')
     catalog_files(result)

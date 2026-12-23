@@ -169,3 +169,17 @@ class UpdateChannelSplitTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_manifest(signed(dict(payload, variant="linux_other")), PUBLIC,
                             expected_platform="linux-x64")
+
+    def test_checker_keeps_mint_variant_from_baseline(self):
+        # Regression: _load_revision ran before the default variant was
+        # assigned, so the default overwrote a Mint baseline with Debian.
+        import json, tempfile
+        from pathlib import Path
+        from modules.app_update_services.checker import UpdateChecker
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "resources").mkdir(); (root / "cfg").mkdir()
+            (root / "resources/app-update-baseline.json").write_text(json.dumps(
+                {"version": "1.3.8", "variant": "linux_mint", "resource_revision": 0}))
+            checker = UpdateChecker("1.3.9", root / "cfg/x.json")
+            self.assertEqual(checker._linux_variant, "linux_mint")

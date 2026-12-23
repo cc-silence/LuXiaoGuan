@@ -43,6 +43,7 @@ class UpdateChecker(QObject):
         self._stopped = False
         self._error = ""
         self.resource_revision = 0
+        self._linux_variant = "linux_debian"
         self._load_revision()
         from modules.platform_services.app_update_access import read_code
         self.test_code = '' if package_unavailable_reason() or require_package_platform()=='linux-x64' else read_code()
@@ -52,7 +53,6 @@ class UpdateChecker(QObject):
         self._candidate = None
         self._package_platform = ""
         self._channel_platform = ""
-        self._linux_variant = "linux_debian"
         self._github_channel = ""
         self._github_alpha_candidate = None
         self._deadline = QTimer(self)
@@ -65,11 +65,13 @@ class UpdateChecker(QObject):
             if path.stat().st_size > 8 * 1024 * 1024:
                 raise ValueError("Installed baseline exceeds size limit")
             baseline = json.loads(path.read_text(encoding="utf-8"))
+            # Variant is package identity; read it even if the baseline
+            # version differs, or a Mint install would check Debian.
+            # Pre-variant packages were Debian builds.
+            variant = baseline.get("variant") or "linux_debian"
+            self._linux_variant = variant if variant in ("linux_debian", "linux_mint") else "linux_debian"
             if baseline.get("version") == self.current_version:
                 self.resource_revision = int(baseline.get("resource_revision", 0))
-                # Pre-variant packages were Debian builds.
-                variant = baseline.get("variant") or "linux_debian"
-                self._linux_variant = variant if variant in ("linux_debian", "linux_mint") else "linux_debian"
 
     @property
     def active(self):
