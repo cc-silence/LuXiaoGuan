@@ -51,6 +51,8 @@ class UpdateChecker(QObject):
         self._stage = "manifest"
         self._candidate = None
         self._package_platform = ""
+        self._channel_platform = ""
+        self._linux_variant = "linux_debian"
         self._github_channel = ""
         self._github_alpha_candidate = None
         self._deadline = QTimer(self)
@@ -65,6 +67,9 @@ class UpdateChecker(QObject):
             baseline = json.loads(path.read_text(encoding="utf-8"))
             if baseline.get("version") == self.current_version:
                 self.resource_revision = int(baseline.get("resource_revision", 0))
+                # Pre-variant packages were Debian builds.
+                variant = baseline.get("variant") or "linux_debian"
+                self._linux_variant = variant if variant in ("linux_debian", "linux_mint") else "linux_debian"
 
     @property
     def active(self):
@@ -89,6 +94,8 @@ class UpdateChecker(QObject):
         try:
             package_platform = require_package_platform()
             self._package_platform = package_platform
+            self._channel_platform = (self._linux_variant + "-x64"
+                                      if package_platform == "linux-x64" else package_platform)
             from .config import load_update_config
             config = load_update_config(self.config_path, package_platform)
             if config.get("schema") != 1 or config.get("enabled") is not True or not self.public_key:
@@ -97,7 +104,7 @@ class UpdateChecker(QObject):
             if package_platform == "linux-x64":
                 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
                 parts = urlsplit(self._url)
-                query = dict(parse_qsl(parts.query));query["platform"] = package_platform
+                query = dict(parse_qsl(parts.query));query["platform"] = self._channel_platform
                 self._url = urlunsplit(parts._replace(query=urlencode(query)))
             from modules.network_policy import allowed_channels
             mode = config.get("network_mode", "auto")
@@ -107,7 +114,7 @@ class UpdateChecker(QObject):
             self._dual_source = config.get("github_mirror", self._url.split('?')[0] == GATEWAY + '/manifest') is True
             if self._dual_source:
                 from .sources import app_manifest, manifest_routes
-                self._channels = manifest_routes(self._url, app_manifest(package_platform, bool(self.test_code)), mode)
+                self._channels = manifest_routes(self._url, app_manifest(self._channel_platform, bool(self.test_code)), mode)
             else:
                 self._channels = list(allowed_channels(None, "proxy" if mode != "direct" else "direct"))
             if not self._channels:
@@ -272,6 +279,9 @@ class UpdateChecker(QObject):
                 else:
                     self.manifest_data = bytes(self._data)
                     release = verify_manifest(self.manifest_data, self.public_key)
+                    if getattr(self, "_package_platform", "") == "linux-x64" and (
+                            release.variant or "linux_debian") != getattr(self, "_linux_variant", "linux_debian"):
+                        raise ValueError("Update variant does not match this package")
                     if getattr(self, '_source', '') == 'github':
                         payload = json.loads(self.manifest_data)['payload']
                         if getattr(self, '_github_channel', '') == 'stable' and getattr(self, '_github_alpha_candidate', None) is not None:
@@ -288,7 +298,7 @@ class UpdateChecker(QObject):
                             if hasattr(self, '_request'):
                                 self._github_alpha_candidate = (release, self.manifest_data)
                                 self._github_channel = 'stable'
-                                self._url = app_manifest(self._package_platform, False)
+                                self._url = app_manifest(self._channel_platform, False)
                                 self._redirects = 0
                                 self._request()
                                 return

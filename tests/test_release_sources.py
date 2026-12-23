@@ -89,13 +89,13 @@ class CheckerSourceTests(unittest.TestCase):
 
     def test_without_code_does_not_request_alpha_or_send_code(self):
         requests=self.check_request('',[])
-        self.assertEqual(requests[0].url().toString(),app_manifest(require_package_platform()))
+        self.assertEqual(requests[0].url().toString(),app_manifest('linux_debian-x64' if require_package_platform()=='linux-x64' else require_package_platform()))
         self.assertFalse(has_request_header(requests[0],'X-RouterManager-Test-Code'))
 
     def test_code_sent_only_to_cf_even_after_failover(self):
         requests=self.check_request('unit-test-code',[NetworkChannel('http_proxy','test','http://127.0.0.1:8080')])
         self.assertEqual(request_header(requests[0],'X-RouterManager-Test-Code'),b'unit-test-code')
-        self.assertEqual(requests[1].url().toString(),app_manifest(require_package_platform(),True))
+        self.assertEqual(requests[1].url().toString(),app_manifest('linux_debian-x64' if require_package_platform()=='linux-x64' else require_package_platform(),True))
         self.assertFalse(has_request_header(requests[1],'X-RouterManager-Test-Code'))
 
 
@@ -131,7 +131,7 @@ class PublisherBoundaryTests(unittest.TestCase):
 class LegacyConfigurationTests(CheckerSourceTests):
     def test_upgrading_keeps_old_config_but_enables_new_official_route(self):
         requests=self.check_request('',[],legacy_config=True)
-        self.assertEqual(requests[0].url().toString(),app_manifest(require_package_platform()))
+        self.assertEqual(requests[0].url().toString(),app_manifest('linux_debian-x64' if require_package_platform()=='linux-x64' else require_package_platform()))
 
 
 class SignedEligibilityTests(unittest.TestCase):

@@ -141,7 +141,7 @@ def build_candidate(variant=None):
                    '--distpath',str(stage/'dist'),'--workpath',str(stage/'pyinstaller'),
                    str(ROOT/variant['spec'])],stage,'freeze',1800,environment())
         package=stage/'dist/LuXiaoGuan'
-        layout.seed_assets(ROOT,package)
+        layout.seed_assets(ROOT,package,variant['name'])
         from modules.platform_services.linux_update_admission import ADMISSION,NATIVE_MODULES
         run_build([sys.executable,str(ROOT/'scripts/run_compatibility_audit.py'),'--output',str(stage/'native-updater-checks'),
                    '--timeout','120','--workers','2',*NATIVE_MODULES],stage,'native-updater-checks',900,environment())
@@ -152,8 +152,8 @@ def build_candidate(variant=None):
         admission=package/ADMISSION;admission.parent.mkdir(parents=True,exist_ok=True)
         admission.write_text(json.dumps(dict(schema=1,platform='linux-x64',protocol=1,native_checks_passed=True,modules=list(NATIVE_MODULES)))+'\n',encoding='utf-8')
         admission.chmod(0o644)
-        layout.write_baseline(package,version)
-        report.update(layout.verify_files(package,version))
+        layout.write_baseline(package,version,variant['name'])
+        report.update(layout.verify_files(package,version,variant=variant['name']))
         with tempfile.TemporaryDirectory(prefix='routermanager-linux-smoke-') as temporary:
             env=environment(Path(temporary))
             run_build([str(package/'LuXiaoGuan'),'--smoke-test-ssh-dependencies'],stage,'ssh-smoke',60,env)

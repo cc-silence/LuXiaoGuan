@@ -1,18 +1,65 @@
-"""Four application publication slots; Windows keeps its shipped channel keys."""
-PLATFORMS = frozenset({"win-x64", "linux-x64"})
+"""Application publication slots; Windows keeps its shipped channel keys.
+
+Linux ships two variants (linux_debian, linux_mint) with independent update
+channels ``linux_debian-x64`` / ``linux_mint-x64``. The signed manifest
+payload platform stays ``linux-x64`` for both, because already published
+Linux clients strictly verify that value; the variant travels in the signed
+``variant`` field and in the channel/storage identity. The legacy
+``linux-x64`` channel is the Debian channel: pre-variant clients and
+packages were Debian builds, so they keep receiving Debian updates.
+"""
+PLATFORMS = frozenset({"win-x64", "linux-x64", "linux_debian-x64", "linux_mint-x64"})
+LINUX_VARIANTS = ("linux_debian", "linux_mint")
+LEGACY_LINUX_PLATFORM = "linux-x64"
 APPLICATION_CHANNELS = {
     "channel/stable.json": ("win-x64", "stable"),
     "channel/manifest.json": ("win-x64", "alpha"),
-    "channel/linux-x64/stable.json": ("linux-x64", "stable"),
-    "channel/linux-x64/alpha.json": ("linux-x64", "alpha"),
+    "channel/linux_debian-x64/stable.json": ("linux_debian-x64", "stable"),
+    "channel/linux_debian-x64/alpha.json": ("linux_debian-x64", "alpha"),
+    "channel/linux_mint-x64/stable.json": ("linux_mint-x64", "stable"),
+    "channel/linux_mint-x64/alpha.json": ("linux_mint-x64", "alpha"),
 }
+# Pre-split Linux channel keys, retained so storage cleanup still protects
+# whatever they reference; they belong to the Debian variant.
+LEGACY_LINUX_CHANNELS = {
+    "channel/linux-x64/stable.json": ("linux_debian-x64", "stable"),
+    "channel/linux-x64/alpha.json": ("linux_debian-x64", "alpha"),
+}
+
+
+def variant_platform(variant):
+    if variant not in LINUX_VARIANTS:
+        raise ValueError("Unsupported Linux variant")
+    return variant + "-x64"
+
+
+def channel_platform(payload):
+    """Channel identity for a manifest payload or release descriptor."""
+    platform = validate_platform(payload.get("platform", "win-x64"))
+    if platform != LEGACY_LINUX_PLATFORM:
+        return platform
+    return variant_platform(payload.get("variant") or "linux_debian")
+
+
+def payload_platform(channel):
+    """Signed payload platform expected on a channel."""
+    validate_platform(channel)
+    return LEGACY_LINUX_PLATFORM if channel.startswith("linux") else channel
+
+
+def channel_variant(channel):
+    """Linux variant owning a channel, or None for Windows."""
+    validate_platform(channel)
+    if channel == LEGACY_LINUX_PLATFORM:
+        return "linux_debian"
+    return channel[:-4] if channel in ("linux_debian-x64", "linux_mint-x64") else None
 
 
 COMPATIBILITY_CHANNELS = {
     "channel/compat-win-x64-alpha.json": ("win-x64", "alpha"),
     "channel/compat-win-x64-stable.json": ("win-x64", "stable"),
 }
-RETAINED_APPLICATION_CHANNELS = {**APPLICATION_CHANNELS, **COMPATIBILITY_CHANNELS}
+RETAINED_APPLICATION_CHANNELS = {**APPLICATION_CHANNELS, **LEGACY_LINUX_CHANNELS, **COMPATIBILITY_CHANNELS}
 
 
 def compatibility_key(platform,channel):
@@ -39,6 +86,8 @@ def release_channel(version, *, legacy=False):
 
 def channel_key(platform, channel):
     validate_platform(platform)
+    if platform == LEGACY_LINUX_PLATFORM:
+        platform = "linux_debian-x64"
     for key, identity in APPLICATION_CHANNELS.items():
         if identity == (platform, channel):
             return key

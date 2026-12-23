@@ -22,7 +22,7 @@ def asset_url(tag, filename):
 
 
 def app_manifest(platform, testing=False):
-    if platform not in {'win-x64', 'linux-x64'}:
+    if platform not in {'win-x64', 'linux-x64', 'linux_debian-x64', 'linux_mint-x64'}:
         raise ValueError('Unsupported update platform')
     return asset_url(CHANNEL_TAG, platform + ('-alpha.json' if testing else '-stable.json'))
 

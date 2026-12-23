@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 from urllib.parse import urlsplit
 from modules.capture_services.openwrt.common_bundle_manifest import verify_bundle_manifest
+from modules.app_update_services.release_targets import APPLICATION_CHANNELS
 
 _OFFLINE_MANIFEST = re.compile(r"offline/openwrt-(common|capture)/manifests/([a-f0-9]{64})\.json")
 _OFFLINE_ARCHIVE = re.compile(r"offline/openwrt-(common|capture)/files/([a-f0-9]{64})/RouterManager_OpenWrt_(Common|Capture)_Offline_[0-9A-Za-z_-]+\.zip")
@@ -33,7 +34,7 @@ def cleanup_retention(*, api=None, report_path=None, apply=True, expected_delete
         if {k:(v['size'],v.get('etag')) for k,v in latest.items()} != {k:(v['size'],v.get('etag')) for k,v in before.items()}:
             raise ValueError('Storage changed during retention planning; cleanup stopped')
         report = dict(status='cleaning', before_bytes=sum(v['size'] for v in before.values()),
-                      planned_delete=selected, deleted=[], app_versions_per_platform_channel=1, app_slots=4, cloudflare_offline_retention="preserve-all-existing")
+                      planned_delete=selected, deleted=[], app_versions_per_platform_channel=1, app_slots=len(APPLICATION_CHANNELS), cloudflare_offline_retention="preserve-all-existing")
         path = Path(report_path) if report_path else ROOT/'build/publishing/storage'/('retention-'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%f')+'.json')
         path.parent.mkdir(parents=True, exist_ok=True)
         def save(): path.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')

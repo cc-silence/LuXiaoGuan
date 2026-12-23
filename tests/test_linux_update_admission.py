@@ -31,7 +31,7 @@ class UpdatePlatformTests(unittest.TestCase):
                 self.assertTrue(checker.check(manual=True))
                 dispatch.assert_called_once()
             self.assertEqual(errors, [])
-            self.assertIn("platform=linux-x64", checker._url)
+            self.assertIn("platform=linux_debian-x64", checker._url)
             read.assert_not_called()
             network.assert_called_once()
             checker.cancel()

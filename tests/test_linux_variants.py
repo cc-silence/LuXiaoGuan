@@ -131,3 +131,41 @@ class BuildHostCompatibilityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UpdateChannelSplitTests(unittest.TestCase):
+    def test_variant_channels_are_independent_and_legacy_is_debian(self):
+        from modules.app_update_services.release_targets import (
+            APPLICATION_CHANNELS, LEGACY_LINUX_CHANNELS, channel_key,
+            channel_platform, channel_variant, manifest_endpoint, payload_platform)
+        self.assertEqual(channel_key("linux_debian-x64", "stable"),
+                         "channel/linux_debian-x64/stable.json")
+        self.assertEqual(channel_key("linux_mint-x64", "alpha"),
+                         "channel/linux_mint-x64/alpha.json")
+        self.assertEqual(channel_key("linux-x64", "stable"),
+                         "channel/linux_debian-x64/stable.json")
+        self.assertEqual(set(LEGACY_LINUX_CHANNELS.values()),
+                         {("linux_debian-x64", "stable"), ("linux_debian-x64", "alpha")})
+        self.assertEqual(channel_platform({"platform": "linux-x64"}), "linux_debian-x64")
+        self.assertEqual(channel_platform(
+            {"platform": "linux-x64", "variant": "linux_mint"}), "linux_mint-x64")
+        self.assertEqual(payload_platform("linux_mint-x64"), "linux-x64")
+        self.assertEqual(channel_variant("linux-x64"), "linux_debian")
+        self.assertEqual(manifest_endpoint("linux_mint-x64"),
+                         "/manifest?platform=linux_mint-x64")
+        linux_slots = [k for k in APPLICATION_CHANNELS if "linux" in k]
+        self.assertEqual(len(linux_slots), 4)
+
+    def test_manifest_variant_round_trip_and_rejection(self):
+        from tests.test_linux_update_catalog import signed, PUBLIC
+        from modules.app_update_services.manifest import verify_manifest
+        payload = dict(schema=1, product="RouterManager", platform="linux-x64",
+                       variant="linux_mint", version="1.0.9", notes="",
+                       url="https://example.invalid/files/linux_mint-x64/x.zip",
+                       sha256="a" * 64, size=7,
+                       published_at="2026-12-23T12:00:00+08:00")
+        release = verify_manifest(signed(payload), PUBLIC, expected_platform="linux-x64")
+        self.assertEqual(release.variant, "linux_mint")
+        with self.assertRaises(ValueError):
+            verify_manifest(signed(dict(payload, variant="linux_other")), PUBLIC,
+                            expected_platform="linux-x64")

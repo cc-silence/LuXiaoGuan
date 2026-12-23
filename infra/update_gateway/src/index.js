@@ -32,7 +32,8 @@ async function parseManifestObject(object, platform) {
       return {kind: "publishing"};
     }
     const target = envelope.payload.platform || "win-x64";
-    if (target !== platform) return {kind: "invalid"};
+    if (!manifestMatchesChannel(target, envelope.payload.variant, platform))
+      return {kind: "invalid"};
     const version = envelope.payload.version;
     const key = parseVersionKey(version);
     if (!key) return {kind: "invalid"};
@@ -40,6 +41,20 @@ async function parseManifestObject(object, platform) {
   } catch {
     return {kind: "invalid"};
   }
+}
+
+// Linux variants own separate channels; the signed payload platform stays
+// linux-x64 (published clients verify it strictly) and the variant travels
+// in the signed variant field. Legacy linux-x64 requests are Debian clients.
+const LINUX_CHANNELS = {
+  "linux-x64": "linux_debian-x64",
+  "linux_debian-x64": "linux_debian-x64",
+  "linux_mint-x64": "linux_mint-x64",
+};
+function manifestMatchesChannel(target, variant, channel) {
+  if (channel === "win-x64") return target === "win-x64" && !variant;
+  if (target !== "linux-x64") return false;
+  return (variant || "linux_debian") + "-x64" === channel;
 }
 
 export default {
@@ -64,11 +79,12 @@ export default {
       const platforms=url.searchParams.getAll("platform");
       if(platforms.length>1 || [...url.searchParams.keys()].some(key=>key!=="platform"))
         return new Response("Invalid platform selector",{status:400});
-      const platform=platforms[0] || "win-x64";
-      if(!["win-x64","linux-x64"].includes(platform))
+      const requested=platforms[0] || "win-x64";
+      if(requested!=="win-x64" && !(requested in LINUX_CHANNELS))
         return new Response("Unsupported platform",{status:400});
-      const alphaKey=platform==="win-x64" ? "channel/manifest.json" : "channel/linux-x64/alpha.json";
-      const stableKey=platform==="win-x64" ? "channel/stable.json" : "channel/linux-x64/stable.json";
+      const platform=requested==="win-x64" ? "win-x64" : LINUX_CHANNELS[requested];
+      const alphaKey=platform==="win-x64" ? "channel/manifest.json" : "channel/"+platform+"/alpha.json";
+      const stableKey=platform==="win-x64" ? "channel/stable.json" : "channel/"+platform+"/stable.json";
       const code=request.headers.get("X-RouterManager-Test-Code") || "";
       if (code) {
         if (!/^[A-Za-z0-9_-]{6,96}$/.test(code)) return new Response("Invalid testing code",{status:403,headers:{"Cache-Control":"no-store"}});
@@ -127,7 +143,8 @@ export default {
           return new Response(request.method==="HEAD" ? null : "Alpha publication in progress",{status:503,headers});
         }
         const target=envelope.payload.platform || "win-x64";
-        if(target!==platform)throw new Error("Cross-platform manifest");
+        if(!manifestMatchesChannel(target,envelope.payload.variant,platform))
+          throw new Error("Cross-platform manifest");
         version=envelope.payload.version;
       }catch {return new Response("Invalid manifest",{status:503,headers});}
       if (!code && !/^\d+(?:\.\d+){1,3}$/.test(version)) return new Response(null,{status:204,headers});
@@ -141,7 +158,7 @@ export default {
       key = url.pathname.slice(1);
     else if (/^\/offline\/openwrt-(?:common|capture)\/manifests\/[a-f0-9]{64}\.json$/.test(url.pathname))
       key = url.pathname.slice(1);
-    else if (/^\/files\/(?:(?:win-x64|linux-x64)\/)?[a-f0-9]{64}\/(?:RouterManager|LuXiaoGuan)_v[0-9A-Za-z._-]+\.zip$/.test(url.pathname))
+    else if (/^\/files\/(?:(?:win-x64|linux-x64|linux_debian-x64|linux_mint-x64)\/)?[a-f0-9]{64}\/(?:RouterManager|LuXiaoGuan)_v[0-9A-Za-z._-]+\.zip$/.test(url.pathname))
       key = url.pathname.slice(1);
     else if (/^\/(blobs\/[a-f0-9]{64}\.z|catalog\/[a-f0-9]{64}\.json)$/.test(url.pathname))
       key = url.pathname.slice(1);

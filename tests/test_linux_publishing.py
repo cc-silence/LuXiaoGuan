@@ -32,7 +32,7 @@ class LinuxPublishingTests(unittest.TestCase):
             return publisher.prepare(self.archive,'fixture notes')
     def test_linux_full_package_is_signed_without_remote_catalog_or_blobs(self):
         archive,manifest,payload,objects=self.prepare()
-        self.assertEqual(payload['platform'],'linux-x64');self.assertIn('/files/linux-x64/',payload['url'])
+        self.assertEqual(payload['platform'],'linux-x64');self.assertIn('/files/linux_debian-x64/',payload['url']);self.assertEqual(payload['variant'],'linux_debian')
         release=verify_manifest(manifest.read_bytes(),PUBLIC,expected_platform='linux-x64')
         self.assertEqual(release.version,self.version);self.assertEqual(objects,{})
         self.assertEqual(payload["delivery_mode"],"full-package");self.assertEqual(release.catalog_url,"")
@@ -62,9 +62,9 @@ class LinuxPublishingTests(unittest.TestCase):
             return b'signed' if '/manifest' in url else b'{}'
         with patch('scripts.publishing.storage.ROOT',self.root),patch.object(publisher,'prepare',return_value=(archive,manifest,payload,{})),patch.object(publisher,'ensure_space'),patch.object(publisher,'upload',side_effect=lambda path,key,kind:events.append(key)),patch.object(publisher,'_receive',side_effect=receive),patch.object(publisher,'verify_manifest',return_value=release),patch.object(publisher,'parse_catalog'),patch.object(publisher,'cleanup_retention'),patch.object(publisher,'cleanup_publishing'),patch.object(publisher,'gateway',return_value='https://example.invalid'):
             result=publisher.publish(archive,'fixture')
-        self.assertLess(events.index('verified-zip'),events.index('channel/linux-x64/stable.json'))
+        self.assertLess(events.index('verified-zip'),events.index('channel/linux_debian-x64/stable.json'))
         self.assertNotIn('channel/stable.json',events)
-        self.assertEqual(result['manifest_url'],'https://example.invalid/manifest?platform=linux-x64')
+        self.assertEqual(result['manifest_url'],'https://example.invalid/manifest?platform=linux_debian-x64')
 
 
 if __name__=='__main__':unittest.main()

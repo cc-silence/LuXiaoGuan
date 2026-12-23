@@ -120,6 +120,7 @@ class PlatformRetentionTests(unittest.TestCase):
                     self.old.append(archive)
                 else:
                     payload = dict(version="1.0.2" + suffix, platform=platform, sha256=digest,
+                                   variant=platform[:-4] if platform.startswith("linux_") else "",
                                    size=70, url="https://example.invalid/" + archive)
                     self.current[channel] = archive
                     raw = json.dumps(payload).encode()
@@ -137,10 +138,11 @@ class PlatformRetentionTests(unittest.TestCase):
                          set(self.current.values()))
         self.assertIn(self.shared, self.api.rows)
         self.assertEqual(report["app_versions_per_platform_channel"], 1)
-        self.assertEqual(report["app_slots"], 4)
+        self.assertEqual(report["app_slots"], 6)
         self.assertFalse(self.clean()["deleted"])
-        expected = [storage.APPLICATION_CHANNELS[k][0] for k in self.current]
-        called = [call.kwargs["expected_platform"] for call in self.verify_mock.call_args_list[:4]]
+        from modules.app_update_services.release_targets import payload_platform
+        expected = [payload_platform(storage.APPLICATION_CHANNELS[k][0]) for k in self.current]
+        called = [call.kwargs["expected_platform"] for call in self.verify_mock.call_args_list[:6]]
         self.assertEqual(called, expected)
 
     def test_linux_archive_filename_platform_suffix_is_parsed(self):
@@ -150,7 +152,7 @@ class PlatformRetentionTests(unittest.TestCase):
         )
         identity = storage.archive_identity(archive)
         self.assertIsNotNone(identity)
-        self.assertEqual(identity[0], "linux-x64")
+        self.assertEqual(identity[0], "linux_debian-x64")
         self.assertEqual(identity[1][1], 1)
         for tag in ("linux_debian-x64", "linux_mint-x64"):
             variant_archive = (
@@ -159,7 +161,7 @@ class PlatformRetentionTests(unittest.TestCase):
             )
             variant_identity = storage.archive_identity(variant_archive)
             self.assertIsNotNone(variant_identity, tag)
-            self.assertEqual(variant_identity[0], "linux-x64")
+            self.assertEqual(variant_identity[0], tag)
 
     def test_missing_current_archive_blocks_all_deletion(self):
         self.api.rows.pop(next(iter(self.current.values())))

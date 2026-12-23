@@ -11,7 +11,7 @@ from modules.app_update_services.trust import PUBLIC_KEY
 from modules.capture_services.openwrt.common_bundle_manifest import verify_bundle_manifest
 from .cloudflare import ROOT
 from .storage_api import StorageAPI
-from modules.app_update_services.release_targets import RETAINED_APPLICATION_CHANNELS as APPLICATION_CHANNELS, release_channel
+from modules.app_update_services.release_targets import RETAINED_APPLICATION_CHANNELS as APPLICATION_CHANNELS, release_channel, payload_platform, channel_variant
 
 class StorageQuotaError(ValueError):
     """Safe ordinary reclamation cannot fit the proposed immutable upload."""
@@ -21,7 +21,7 @@ LIMIT = 1_000_000_000
 _CHANNELS = {**{key: "app" for key in APPLICATION_CHANNELS},
              "channel/openwrt-common.json": "common", "channel/openwrt-capture.json": "capture"}
 _ARCHIVE = re.compile(
-    r"files/(?:(?P<dir_platform>win-x64|linux-x64)/)?"
+    r"files/(?:(?P<dir_platform>win-x64|linux-x64|linux_debian-x64|linux_mint-x64)/)?"
     r"(?P<sha>[a-f0-9]{64})/"
     r"(?:LuXiaoGuan|RouterManager)_v"
     r"(?P<version>[0-9A-Za-z._-]+?)"
@@ -64,11 +64,18 @@ def archive_identity(key):
             groups = match.groupdict()
             dir_platform = groups["dir_platform"]
             file_platform = groups["file_platform"]
-            # linux_debian/linux_mint are archive-name variants of the one
-            # linux-x64 update platform; normalize before comparing with the
-            # storage directory, which always uses linux-x64.
-            if file_platform in ("linux_debian-x64", "linux_mint-x64"):
-                file_platform = "linux-x64"
+            # Each Linux variant owns its channel/storage identity. Legacy
+            # linux-x64 directories and archive tags were Debian builds.
+            legacy_dir = dir_platform == "linux-x64"
+            if legacy_dir:
+                dir_platform = "linux_debian-x64"
+            if file_platform == "linux-x64":
+                file_platform = "linux_debian-x64"
+            # A legacy linux-x64 directory may hold a variant-tagged archive
+            # published before the split; the archive tag decides.
+            if legacy_dir and file_platform in (
+                    "linux_debian-x64", "linux_mint-x64"):
+                dir_platform = file_platform
             if dir_platform and file_platform and dir_platform != file_platform:
                 return None
             platform = dir_platform or file_platform or "win-x64"
@@ -113,7 +120,10 @@ def protected_releases(api, inventory):
                 # No deletion ceiling for this alpha: preserve all its archives,
                 # including an upload not yet switched into the signed channel.
                 continue
-            release = verify_manifest(raw, PUBLIC_KEY, expected_platform=platform)
+            release = verify_manifest(raw, PUBLIC_KEY, expected_platform=payload_platform(platform))
+            if channel_variant(platform) is not None and (
+                    getattr(release, "variant", "") or "linux_debian") != channel_variant(platform):
+                raise ValueError("Application channel variant mismatch; cleanup stopped")
             if release_channel(release.version) != channel:
                 raise ValueError("Application channel/version mismatch; cleanup stopped")
             archive = urlsplit(release.url).path.lstrip("/")

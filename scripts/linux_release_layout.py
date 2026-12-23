@@ -109,9 +109,9 @@ def inventory(package):
     return entries
 
 
-def write_baseline(package, version):
+def write_baseline(package, version, variant='linux_debian'):
     version_key(version)
-    value = dict(schema=2, product='RouterManager', platform='linux-x64', version=version,
+    value = dict(schema=2, product='RouterManager', platform='linux-x64', variant=variant, version=version,
                  resource_revision=0, files=inventory(package), retired=[], migrations=[], history=[])
     data = canonical(value)
     if len(data) > MAX_CATALOG_BYTES: raise ValueError('Release baseline exceeds its limit')
@@ -122,7 +122,7 @@ def write_baseline(package, version):
     return path
 
 
-def verify_files(package, version, *, entries=None):
+def verify_files(package, version, *, entries=None, variant=None):
     package = _directory(package)
     launcher=package/LAUNCHER
     verify_launcher(launcher,mode=_permissions(launcher,launcher.lstat()))
@@ -133,6 +133,7 @@ def verify_files(package, version, *, entries=None):
     value = json.loads(raw)
     if (value.get('schema') != 2 or value.get('product') != 'RouterManager'
             or value.get('platform') != 'linux-x64' or value.get('version') != version
+            or (variant is not None and value.get('variant', 'linux_debian') != variant)
             or value.get('files') != entries):
         raise ValueError('Release baseline differs from package contents or version')
     required = REQUIRED_RUNTIME_FILES
@@ -237,7 +238,7 @@ def verify_builtin_base(path):
         raise ValueError('Built-in dependency ZIP fingerprint mismatch')
 
 
-def seed_assets(root, package):
+def seed_assets(root, package, variant='linux_debian'):
     root = _directory(root); package = _directory(package)
     raw = subprocess.check_output(['git', '-C', str(root), 'ls-files', '-z', '--',
                                    'images', 'themes', 'bin/crack_password.txt', 'bin/openwrt_compatible', 'bin/hcx_compat', 'bin/third_party_licenses', 'tools'], timeout=15)
@@ -275,7 +276,7 @@ def seed_assets(root, package):
     from scripts.update_channel_assets import default_update_config
     channel=package/'resources/app-update-channel.json';channel.parent.mkdir(parents=True,exist_ok=True)
     with channel.open('xb') as output:
-        output.write(canonical(default_update_config('linux-x64')))
+        output.write(canonical(default_update_config(variant + '-x64')))
     channel.chmod(0o644)
     verify_builtin_base(package/'bin/tools/openwrt_base/base.zip')
     return len(names)+2

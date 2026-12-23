@@ -48,7 +48,7 @@ class UpdateConfigFallbackTests(unittest.TestCase):
                             self.assertTrue(checker.check(manual=True))
                             dispatch.assert_called_once()
                         self.assertEqual(errors, [])
-                        self.assertEqual(checker._url, default_update_config(platform)["manifest_url"])
+                        self.assertEqual(checker._url, default_update_config("linux_debian-x64" if platform=="linux-x64" else platform)["manifest_url"])
                         self.assertEqual(checker.test_code, "")
                     finally:
                         checker.cancel()

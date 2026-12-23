@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 from modules.app_update_services.manifest import canonical, verify_manifest, version_key
-from modules.app_update_services.release_targets import channel_key, validate_platform
+from modules.app_update_services.release_targets import channel_key, validate_platform, channel_platform, payload_platform
 from modules.app_update_services.trust import PUBLIC_KEY
 from modules.app_update_services.planner import sha256_file
 from modules.app_update_services.transaction import atomic_json
@@ -21,7 +21,7 @@ def prepared_alpha(record):
     archive, manifest = Path(record["archive"]), Path(record["manifest"])
     payload, objects = record["payload"], record["objects"]
     release = verify_manifest(manifest.read_bytes(), PUBLIC_KEY,
-                              expected_platform=record["platform"])
+                              expected_platform=payload_platform(record["platform"]))
     if (release.channel != "alpha" or release.sha256 != payload["sha256"]
             or archive.stat().st_size != release.size or sha256_file(archive) != release.sha256
             or json.loads(manifest.read_bytes())["payload"] != payload):
@@ -90,7 +90,7 @@ def reserve_alpha_space(objects, archive, manifest, payload, previous_raw, *,
                         api=None, root=None, limit=1_000_000_000):
     """Called only after ordinary safe reclamation cannot fit an alpha upload."""
     from .storage import archive_identity, protected_releases
-    platform = validate_platform(payload.get("platform", "win-x64"))
+    platform = channel_platform(payload)
     channel = channel_key(platform, "alpha")
     path = _journal(platform, root)
     owned = api is None
@@ -98,8 +98,8 @@ def reserve_alpha_space(objects, archive, manifest, payload, previous_raw, *,
     try:
         if previous_raw is None:
             raise ValueError("No same-platform current alpha is available for quota replacement")
-        old = verify_manifest(previous_raw, PUBLIC_KEY, expected_platform=platform)
-        new = verify_manifest(Path(manifest).read_bytes(), PUBLIC_KEY, expected_platform=platform)
+        old = verify_manifest(previous_raw, PUBLIC_KEY, expected_platform=payload_platform(platform))
+        new = verify_manifest(Path(manifest).read_bytes(), PUBLIC_KEY, expected_platform=payload_platform(platform))
         if old.channel != "alpha" or new.channel != "alpha" or version_key(new.version) <= version_key(old.version):
             raise ValueError("Quota retirement requires an advancing alpha on the same platform")
         if path.exists():

@@ -23,7 +23,7 @@ class BridgePublicationTests(unittest.TestCase):
    with self.assertRaisesRegex(ValueError,'already exists'):application._require_empty_bridge('win-x64','stable')
  def test_regular_slot_selection_is_unchanged(self):
   from modules.app_update_services.release_targets import channel_key
-  self.assertEqual(len(APPLICATION_CHANNELS),4)
+  self.assertEqual(len(APPLICATION_CHANNELS),6)
   self.assertEqual(channel_key('win-x64','alpha'),'channel/manifest.json')
  def test_bridge_blocks_incremental_retirement(self):
   api=API();api.rows['channel/compat-win-x64-alpha.json']=dict(key='channel/compat-win-x64-alpha.json',size=1)

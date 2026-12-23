@@ -10,7 +10,7 @@ from threading import Event,local
 import time
 from modules.app_update_services.manifest import verify_manifest
 from modules.app_update_services.trust import PUBLIC_KEY
-from modules.app_update_services.release_targets import APPLICATION_CHANNELS, COMPATIBILITY_CHANNELS
+from modules.app_update_services.release_targets import APPLICATION_CHANNELS, COMPATIBILITY_CHANNELS, payload_platform
 from modules.app_update_services.transaction import atomic_json
 from modules.capture_services.openwrt.common_bundle_download import _receive
 from modules.capture_services.openwrt.common_bundle_manifest import sha256_file
@@ -58,7 +58,7 @@ def retire_incremental(*,api=None,apply=False,report_path=None,verify_client=Non
         if any(key in before for key in COMPATIBILITY_CHANNELS):
             raise ValueError('Legacy compatibility bridge is active; explicit retirement is required before deleting incremental content')
         protected,channels,_=protected_releases(api,before)
-        targets={key:manual_manifest(raw,APPLICATION_CHANNELS[key][0]) for key,raw in channels.items() if key in APPLICATION_CHANNELS}
+        targets={key:manual_manifest(raw,payload_platform(APPLICATION_CHANNELS[key][0])) for key,raw in channels.items() if key in APPLICATION_CHANNELS}
         if not targets:raise ValueError('No verified application channel; cleanup stopped')
         for key in before:
             if key.startswith(('blobs/','catalog/')) and not _OWNED.fullmatch(key):
@@ -71,7 +71,7 @@ def retire_incremental(*,api=None,apply=False,report_path=None,verify_client=Non
         atomic_json(report_path,report)
         if not apply:return report
         for key,raw in targets.items():
-            platform=APPLICATION_CHANNELS[key][0]
+            platform=payload_platform(APPLICATION_CHANNELS[key][0])
             verify_package(raw,platform)
             if verify_client is not None:verify_client(raw,platform)
         if not _same_inventory(before,api.inventory()):raise ValueError('Storage changed before manual migration')
@@ -88,7 +88,7 @@ def retire_incremental(*,api=None,apply=False,report_path=None,verify_client=Non
             for key,raw in expected.items():
                 if api.read(key)!=raw:raise ValueError('Channel changed; incremental cleanup stopped')
                 if key in APPLICATION_CHANNELS:
-                    release=verify_manifest(raw,PUBLIC_KEY,expected_platform=APPLICATION_CHANNELS[key][0])
+                    release=verify_manifest(raw,PUBLIC_KEY,expected_platform=payload_platform(APPLICATION_CHANNELS[key][0]))
                     if release.catalog_url or json.loads(raw)['payload'].get('delivery_mode')!='manual':
                         raise ValueError('An active channel still uses incremental content')
         check_channels()

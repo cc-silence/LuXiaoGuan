@@ -2,7 +2,7 @@
 
 # Release delivery files
 
-The dist root contains application ZIPs and the offline package directories. Linux ZIPs carry a variant tag: `linux_debian-x64` (Debian 12/13, the former plain Linux release) or `linux_mint-x64` (Linux Mint 21/22); both keep the internal update platform `linux-x64`. See [linux-variants.md](linux-variants.md).
+The dist root contains application ZIPs and the offline package directories. Linux ZIPs carry a variant tag: `linux_debian-x64` (Debian 12/13, the former plain Linux release) or `linux_mint-x64` (Linux Mint 21/22); each has its own update channel (`linux_debian-x64` / `linux_mint-x64`; the signed payload platform stays `linux-x64` with a signed `variant` field, and legacy `linux-x64` requests map to Debian). See [linux-variants.md](linux-variants.md).
 Application publication descriptors and validation reports are stored under
 build/release-metadata/<archive-stem>/. The publisher resolves that location
 first and accepts the old adjacent descriptor location for older releases.

@@ -21,7 +21,7 @@ from scripts.release_metadata import metadata_path
 from .storage import ensure_space, publication_lock, StorageQuotaError
 from .retention import cleanup_retention
 from scripts.build_cleanup import cleanup_publishing
-from modules.app_update_services.release_targets import channel_key, manifest_endpoint, validate_platform, compatibility_key, archive_key
+from modules.app_update_services.release_targets import channel_key, manifest_endpoint, validate_platform, compatibility_key, archive_key, channel_platform, payload_platform
 from .alpha_space import reserve_alpha_space, resume_alpha_space, prepared_alpha, assert_alpha_channel, complete_alpha_space
 
 
@@ -80,6 +80,7 @@ def prepare(archive, notes, previous_manifest=None, previous_catalog=None, *, le
     archive = Path(archive).resolve()
     descriptor = json.loads(metadata_path(archive,".release.json",existing=True).read_text(encoding="utf-8"))
     platform=validate_platform(descriptor.get("platform"))
+    channel=channel_platform(descriptor)
     if legacy_bridge and platform!="win-x64":raise ValueError("Legacy bridge is only supported for existing Windows clients")
     if descriptor.get("product") != "RouterManager":
         raise ValueError("Only verified RouterManager releases may be published")
@@ -107,12 +108,14 @@ def prepare(archive, notes, previous_manifest=None, previous_catalog=None, *, le
     folder.mkdir(parents=True, exist_ok=True)
     payload = dict(schema=1, product="RouterManager", platform=platform,
         version=descriptor["version"], notes=notes,
-        url=gateway()+"/"+archive_key(platform,digest,archive.name), size=archive.stat().st_size,
+        url=gateway()+"/"+archive_key(channel,digest,archive.name), size=archive.stat().st_size,
         sha256=digest, published_at=datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds"))
+    if platform == "linux-x64":
+        payload["variant"] = descriptor.get("variant") or "linux_debian"
     payload["delivery_mode"] = "full-package"
     if mirror:
         from modules.app_update_services.sources import asset_url
-        payload['mirrors'] = [asset_url('app-'+platform+'-'+payload['version'],archive.name)]
+        payload['mirrors'] = [asset_url('app-'+channel+'-'+payload['version'],archive.name)]
         if version_key(payload['version'])[1] == 1:
             from modules.platform_services.app_update_access import read_code
             import hashlib
@@ -157,7 +160,7 @@ def publish(archive, notes, previous_manifest=None, previous_catalog=None, *, le
     archive, manifest, payload, objects = prepare(archive, notes, previous_manifest, previous_catalog,legacy_bridge=legacy_bridge,mirror=mirror)
     if version_key(payload["version"])[1] != 4:
         raise ValueError("Preview releases require a separately configured tester channel; stable channel was not changed")
-    platform=payload["platform"]
+    platform=channel_platform(payload)
     space_objects=dict(objects)
     if legacy_bridge:space_objects['bridge-reserve']=dict(key=compatibility_key('win-x64','stable'),size=manifest.stat().st_size)
     ensure_space(space_objects, archive, manifest, payload, channel_key(platform,"stable"))
@@ -168,11 +171,11 @@ def publish(archive, notes, previous_manifest=None, previous_catalog=None, *, le
         upload(path, row["key"], "application/octet-stream" if row["key"].startswith("blobs/") else "application/json")
     upload(archive, archive_key(platform,payload["sha256"],archive.name), "application/zip")
     probe_archive(payload['url'], payload['size'])
-    release = verify_manifest(manifest.read_bytes(), PUBLIC_KEY, expected_platform=platform)
+    release = verify_manifest(manifest.read_bytes(), PUBLIC_KEY, expected_platform=payload_platform(platform))
     # The signed channel is switched only after all referenced immutable content exists.
     upload(manifest, channel_key(platform,"stable"), "application/json")
     raw = _receive(gateway()+manifest_endpoint(platform), None, 65536, Event(), lambda *_: None, time.monotonic()+60, headers={"X-RouterManager-Update-Mode":"full-package"})
-    release = verify_manifest(raw, PUBLIC_KEY, expected_platform=platform)
+    release = verify_manifest(raw, PUBLIC_KEY, expected_platform=payload_platform(platform))
     if raw != manifest.read_bytes() or release.sha256 != payload["sha256"]:
         raise ValueError("Public application update manifest verification failed")
     if legacy_bridge:
@@ -200,7 +203,7 @@ def _publication_platform(archive):
         return "win-x64"
     if not descriptor.is_file():
         return "win-x64"
-    return validate_platform(json.loads(descriptor.read_text(encoding="utf-8"))["platform"])
+    return channel_platform(json.loads(descriptor.read_text(encoding="utf-8")))
 
 
 @publication_lock
@@ -229,7 +232,7 @@ def publish_alpha(archive, notes='', previous_manifest=None, previous_catalog=No
     current_raw = base64.b64decode(replacement["previous_manifest"], validate=True) if replacement else read_current()
     previous = {}
     if current_raw is not None:
-        previous_release = verify_manifest(current_raw, PUBLIC_KEY, expected_platform=platform)
+        previous_release = verify_manifest(current_raw, PUBLIC_KEY, expected_platform=payload_platform(platform))
         folder = ROOT/'build/publishing/previous-alpha'/platform
         folder.mkdir(parents=True, exist_ok=True)
         previous_manifest = folder/'manifest.json'
@@ -280,7 +283,7 @@ def publish_alpha(archive, notes='', previous_manifest=None, previous_catalog=No
     upload(manifest, alpha_key, 'application/json')
     raw = _receive(endpoint, None, 65536, Event(), lambda *_:None,
                    time.monotonic()+60, headers=headers)
-    release = verify_manifest(raw, PUBLIC_KEY, expected_platform=platform)
+    release = verify_manifest(raw, PUBLIC_KEY, expected_platform=payload_platform(platform))
     if raw != manifest.read_bytes() or release.sha256 != payload['sha256']:
         raise ValueError('Alpha client manifest verification failed')
     if legacy_bridge:

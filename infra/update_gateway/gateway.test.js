@@ -102,8 +102,8 @@ test("Linux manifests use independent slots and reject a Windows payload",async(
  const reads=[];
  store.UPDATES.get=async key=>{
   reads.push(key);
-  if(key==="channel/linux-x64/stable.json")return object(JSON.stringify({payload:{platform:"linux-x64",version:"1.0.1"}}));
-  if(key==="channel/linux-x64/alpha.json")return object(JSON.stringify({payload:{platform:"linux-x64",version:"1.0.2_alpha"}}));
+  if(key==="channel/linux_debian-x64/stable.json")return object(JSON.stringify({payload:{platform:"linux-x64",version:"1.0.1"}}));
+  if(key==="channel/linux_debian-x64/alpha.json")return object(JSON.stringify({payload:{platform:"linux-x64",version:"1.0.2_alpha"}}));
   return null;
  };
  let response=await get("/manifest?platform=linux-x64",store);
@@ -111,7 +111,7 @@ test("Linux manifests use independent slots and reject a Windows payload",async(
  assert.equal(JSON.parse(await response.text()).payload.platform,"linux-x64");
  response=await get("/manifest?platform=linux-x64",store,{headers:{"X-RouterManager-Test-Code":"fixture-code"}});
  assert.equal(JSON.parse(await response.text()).payload.version,"1.0.2_alpha");
- assert.deepEqual(reads,["channel/linux-x64/stable.json","channel/linux-x64/alpha.json","channel/linux-x64/stable.json"]);
+ assert.deepEqual(reads,["channel/linux_debian-x64/stable.json","channel/linux_debian-x64/alpha.json","channel/linux_debian-x64/stable.json"]);
  store.UPDATES.get=async()=>object(JSON.stringify({payload:{platform:"win-x64",version:"1.0.1"}}));
  assert.equal((await get("/manifest?platform=linux-x64",store)).status,503);
  for(const query of ["platform=foreign","platform=win-x64&platform=linux-x64","other=linux"])
@@ -123,7 +123,7 @@ test("alpha maintenance has retry feedback and does not affect stable or another
  store.UPDATES.get=async key=>{
   if(key==="channel/manifest.json")return object(JSON.stringify({schema:1,product:"RouterManager",state:"publishing",platform:"win-x64",channel:"alpha",version:"1.0.19_alpha",sha256:"a".repeat(64)}));
   if(key==="channel/stable.json")return object(JSON.stringify({payload:{platform:"win-x64",version:"1.0.1"}}));
-  if(key==="channel/linux-x64/stable.json")return object(JSON.stringify({payload:{platform:"linux-x64",version:"1.0.2"}}));
+  if(key==="channel/linux_debian-x64/stable.json")return object(JSON.stringify({payload:{platform:"linux-x64",version:"1.0.2"}}));
   return null;
  };
  const response=await get("/manifest",store,{headers:{"X-RouterManager-Test-Code":"fixture-code"}});
@@ -199,4 +199,21 @@ test("testers receive newer formal version when stable exceeds alpha",async()=>{
  const read=missingAlpha.UPDATES.get;
  missingAlpha.UPDATES.get=async(key,options)=>key==="channel/manifest.json" ? null : read(key,options);
  assert.equal(JSON.parse(await (await get("/manifest",missingAlpha,{headers})).text()).payload.version,"1.2.0");
+});
+
+test("Mint and Debian channels are independent; legacy linux-x64 is Debian",async()=>{
+ const store=env();
+ store.UPDATES.get=async key=>{
+  if(key==="channel/linux_mint-x64/stable.json")return object(JSON.stringify({payload:{platform:"linux-x64",variant:"linux_mint",version:"1.0.3"}}));
+  if(key==="channel/linux_debian-x64/stable.json")return object(JSON.stringify({payload:{platform:"linux-x64",variant:"linux_debian",version:"1.0.4"}}));
+  return null;
+ };
+ let response=await get("/manifest?platform=linux_mint-x64",store);
+ assert.equal(JSON.parse(await response.text()).payload.version,"1.0.3");
+ response=await get("/manifest?platform=linux-x64",store);
+ assert.equal(JSON.parse(await response.text()).payload.version,"1.0.4");
+ // A Debian payload sitting in the Mint slot is rejected, not served.
+ store.UPDATES.get=async key=>key==="channel/linux_mint-x64/stable.json"
+  ?object(JSON.stringify({payload:{platform:"linux-x64",variant:"linux_debian",version:"1.0.4"}})):null;
+ assert.equal((await get("/manifest?platform=linux_mint-x64",store)).status,503);
 });

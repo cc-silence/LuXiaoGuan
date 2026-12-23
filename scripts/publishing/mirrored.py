@@ -55,7 +55,9 @@ def publish_app(archive, notes, previous_manifest=None, previous_catalog=None, *
     from modules.app_update_services.release_targets import release_channel
     if release_channel(payload['version'])!=channel:raise ValueError('Requested channel differs from archive version')
     gh.ensure_repository()
-    url=gh.upload_immutable('app-'+payload['platform']+'-'+payload['version'],archive,prerelease=channel=='alpha')
+    from modules.app_update_services.release_targets import channel_platform as _cp
+    _channel=_cp(payload)
+    url=gh.upload_immutable('app-'+_channel+'-'+payload['version'],archive,prerelease=channel=='alpha')
     _receipt(manifest.parent,status='github-archive-probed',version=payload['version'],archive_url=url)
     publish=application.publish_alpha.__wrapped__ if channel=='alpha' else application.publish.__wrapped__
     # A retry after CF success must finish GitHub instead of rejecting the same version.
@@ -66,7 +68,7 @@ def publish_app(archive, notes, previous_manifest=None, previous_catalog=None, *
     from .offline import gateway
     api=StorageAPI()
     try:
-        key=channel_key(payload['platform'],channel)
+        key=channel_key(_channel,channel)
         current=api.read(key) if key in api.inventory() else None
     finally:api.close()
     already=False
@@ -79,7 +81,7 @@ def publish_app(archive, notes, previous_manifest=None, previous_catalog=None, *
         application.probe_archive(payload['url'],payload['size'])
         result=dict(status='published-and-client-verified',channel=channel,version=payload['version'],
                     archive_url=payload['url'],sha256=payload['sha256'],size=payload['size'],
-                    manifest_url=gateway()+manifest_endpoint(payload['platform']))
+                    manifest_url=gateway()+manifest_endpoint(_channel))
     else:
         result=publish(archive,notes,previous_manifest,previous_catalog,mirror=True)
     if _snapshot_offline()!=before:raise ValueError('Cloudflare offline resources changed during software publication')
@@ -87,12 +89,12 @@ def publish_app(archive, notes, previous_manifest=None, previous_catalog=None, *
     final=json.loads(manifest.read_bytes())['payload']
     if final.get('mirrors')!=[url] or final['sha256']!=payload['sha256']:
         raise ValueError('Both hosts must reference exactly the same verified archive')
-    name=payload['platform']+'-'+channel+'.json'
+    name=_channel+'-'+channel+'.json'
     github_manifest=gh.switch_channel(name,manifest)
     result.update(github_manifest_url=github_manifest,github_archive_url=url,cloudflare_offline_preserved=True,
                   public_archive_check='zip-header-and-size')
     _receipt(manifest.parent,**result)
-    gh.retire_slot('app-'+payload['platform']+'-', 'app-'+payload['platform']+'-'+payload['version'],channel)
+    gh.retire_slot('app-'+_channel+'-', 'app-'+_channel+'-'+payload['version'],channel)
     return result
 
 

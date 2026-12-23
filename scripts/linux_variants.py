@@ -1,9 +1,11 @@
 """Linux release variants: linux_debian (existing) and linux_mint (new).
 
-Both variants ship the same application code and keep the internal update
-platform identifier ``linux-x64``; the variant only selects the build host
-admission, packaging configuration files, stage directory and archive name
-tag. Renaming the former plain "linux" release to ``linux_debian`` must not
+Both variants ship the same application code. Each variant owns an
+independent update channel (``linux_debian-x64`` / ``linux_mint-x64``); the
+signed manifest payload platform stays ``linux-x64`` with a signed
+``variant`` field, and legacy ``linux-x64`` clients map to Debian. The
+variant also selects the build host admission, packaging configuration
+files, stage directory and archive name tag. Renaming the former plain "linux" release to ``linux_debian`` must not
 change the Debian package contents.
 """
 

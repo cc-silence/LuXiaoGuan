@@ -84,6 +84,7 @@ class Release:
     channel: str = ""
     mirrors: tuple = ()
     history: tuple = ()
+    variant: str = ""
 
 
 def parse_payload(payload: dict, *, expected_platform=None) -> Release:
@@ -128,11 +129,15 @@ def parse_payload(payload: dict, *, expected_platform=None) -> Release:
         history = tuple(dict(item) for item in history)
     else:
         history = ()
+    variant = payload.get("variant", "")
+    if variant not in ("", "linux_debian", "linux_mint") or (
+            variant and expected_platform != "linux-x64"):
+        raise ValueError("Invalid update variant")
     from .sources import validate_mirrors
     mirrors = validate_mirrors(payload)
     return Release(payload["version"], notes, https_url(payload.get("url")),
                    digest, size, published, catalog_url, catalog_sha, catalog_size, None,
-                   revision, expected_platform, channel, mirrors, history)
+                   revision, expected_platform, channel, mirrors, history, variant)
 
 
 def verify_manifest(data: bytes, public_key: str, *, expected_platform=None) -> Release:
