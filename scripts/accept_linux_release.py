@@ -30,6 +30,15 @@ def accept(report_path,variant=None):
     report_path=Path(report_path).absolute()
     if report_path.is_symlink() or report_path.stat().st_size>1024*1024:raise ValueError('Invalid candidate report')
     report=json.loads(report_path.read_text(encoding='utf-8'));archive=Path(report['archive'])
+    # A candidate built for one variant must never be accepted/described as
+    # the other. Pre-rename reports carry no variant and are linux_debian;
+    # their archives may still carry the legacy linux-x64 tag.
+    report_variant=report.get('variant') or 'linux_debian'
+    if report_variant!=variant['name']:
+        raise ValueError('Candidate variant '+str(report_variant)+' does not match --variant '+variant['name'])
+    allowed_tags={variant['archive_tag']} | ({'linux-x64'} if variant['name']=='linux_debian' else set())
+    if not any('_'+tag+'_' in archive.name for tag in allowed_tags):
+        raise ValueError('Candidate archive name does not carry the '+variant['name']+' tag: '+archive.name)
     if (report.get('status')!='candidate-built-desktop-acceptance-pending' or archive.is_symlink()
             or file_sha256(archive)!=report['sha256']):raise ValueError('Candidate is not verified')
     from scripts.linux_package_validation import verify_archive
@@ -63,7 +72,13 @@ def accept(report_path,variant=None):
         run_build([str(home/'installed/LuXiaoGuan'),'--linux-install','--uninstall'],logs,'uninstall',180,env)
         if marker.read_bytes()!=b'preserve' or (home/'installed/LuXiaoGuan').exists():raise ValueError('Install/uninstall preservation check failed')
     if file_sha256(archive)!=report['sha256']:raise ValueError('Archive changed during acceptance')
-    descriptor=dict(schema=1,product='RouterManager',platform='linux-x64',variant=variant['name'],version=report['version'],archive=archive.name,
+    from scripts.linux_variants import build_host_compatibility
+    host=report.get('admission',{}).get('runtime',{}).get('host',{})
+    descriptor=dict(schema=1,product='RouterManager',platform='linux-x64',variant=variant['name'],version=report['version'],
+                    build_host={'id':host.get('release',{}).get('ID'),
+                                'version_id':host.get('release',{}).get('VERSION_ID')},
+                    mint_compatibility=build_host_compatibility(variant['name'],host.get('release',{})),
+                    archive=archive.name,
                     size=archive.stat().st_size,sha256=report['sha256'],native_validated=True,desktop_validated=True,
                     verification='Native file/process regressions and frozen GUI startup/install/uninstall in inherited desktop session; real router/keyring/tray acceptance is separate')
     from scripts.release_metadata import metadata_path

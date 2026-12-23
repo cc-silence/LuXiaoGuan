@@ -56,3 +56,24 @@ def get_variant(name=None):
 def stage_roots(name=None):
     variant = get_variant(name)
     return (variant["stage_root"],) + LEGACY_STAGE_ROOTS.get(variant["name"], ())
+
+
+def build_host_compatibility(variant_name, release):
+    """Which Mint releases a linux_mint build from this host can run on.
+
+    The archive tag is the same either way, so the descriptor must record
+    it: a build on the Mint 21 / Ubuntu 22.04 base (glibc 2.35) also runs
+    on Mint 22, while a build on the Mint 22 / Ubuntu 24.04 base
+    (glibc 2.39) does not run on Mint 21.
+    """
+    if variant_name != "linux_mint":
+        return None
+    release = release or {}
+    release_id, version = release.get("ID"), release.get("VERSION_ID") or ""
+    if (release_id == "ubuntu" and version == "22.04") or (
+            release_id == "linuxmint" and version.split(".")[0] == "21"):
+        return "linux-mint-21-and-22"
+    if (release_id == "ubuntu" and version == "24.04") or (
+            release_id == "linuxmint" and version.split(".")[0] == "22"):
+        return "linux-mint-22-only"
+    return "unknown-build-host"

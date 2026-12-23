@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from scripts import build_cleanup as cleanup
 from scripts import linux_runtime_check as check
-from scripts.linux_variants import VARIANTS, get_variant, stage_roots
+from scripts.linux_variants import VARIANTS, build_host_compatibility, get_variant, stage_roots
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -107,6 +107,26 @@ class VariantCleanupTests(unittest.TestCase):
         self.assertEqual(stage_roots("linux_debian"),
                          ("build/linux_debian/releases", "build/debian12/releases"))
         self.assertEqual(stage_roots("linux_mint"), ("build/linux_mint/releases",))
+
+
+class BuildHostCompatibilityTests(unittest.TestCase):
+    def test_mint21_base_build_runs_on_both_mint_releases(self):
+        for release in ({"ID": "ubuntu", "VERSION_ID": "22.04"},
+                        {"ID": "linuxmint", "VERSION_ID": "21.3"}):
+            self.assertEqual(build_host_compatibility("linux_mint", release),
+                             "linux-mint-21-and-22")
+
+    def test_mint22_base_build_is_mint22_only(self):
+        for release in ({"ID": "ubuntu", "VERSION_ID": "24.04"},
+                        {"ID": "linuxmint", "VERSION_ID": "22"}):
+            self.assertEqual(build_host_compatibility("linux_mint", release),
+                             "linux-mint-22-only")
+
+    def test_debian_variant_has_no_mint_compatibility_claim(self):
+        self.assertIsNone(build_host_compatibility(
+            "linux_debian", {"ID": "debian", "VERSION_ID": "12"}))
+        self.assertEqual(build_host_compatibility("linux_mint", {}),
+                         "unknown-build-host")
 
 
 if __name__ == "__main__":

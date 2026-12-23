@@ -22,7 +22,7 @@ from scripts import linux_release_layout as layout
 from modules.platform_services.terminal_library import validate_linux_library
 from modules.app_update_services.manifest import version_key
 from scripts.release_metadata import metadata_path
-from scripts.linux_variants import get_variant
+from scripts.linux_variants import build_host_compatibility, get_variant
 
 
 def application_version(root):
@@ -35,7 +35,7 @@ def application_version(root):
 def plan(root=ROOT,variant=None):
     variant=get_variant(variant)
     if variant['name']=='linux_mint':
-        requires=['Linux Mint 21/22 x86-64 (built on Ubuntu 22.04)','Ubuntu 22.04 system Python 3.10',
+        requires=['Linux Mint 21/22 x86-64 (Ubuntu 22.04 build also runs on Mint 22; Ubuntu 24.04 build is Mint 22 only)','CPython 3.10',
                   'pinned application dependencies','PyInstaller 6.20.0',
                   'native-smoke-verified terminal with the selected runtime Qt','version-controlled assets']
     else:
@@ -180,7 +180,11 @@ def build_candidate(variant=None):
             report['cleanup_pending']=type(cleanup_error).__name__+': '+str(cleanup_error)
         record.write_text(json.dumps(report,indent=2,ensure_ascii=True)+'\n',encoding='utf-8')
         if report['status']=='candidate-built-desktop-acceptance-pending':
+            host=report.get('admission',{}).get('runtime',{}).get('host',{})
             descriptor=dict(schema=1,product='RouterManager',platform='linux-x64',variant=variant['name'],version=version,
+                            build_host={'id':host.get('release',{}).get('ID'),
+                                        'version_id':host.get('release',{}).get('VERSION_ID')},
+                            mint_compatibility=build_host_compatibility(variant['name'],host.get('release',{})),
                             archive=archive.name,size=archive.stat().st_size,sha256=report['sha256'],
                             native_validated=True,desktop_validated=False,
                             verification='Native updater regressions, package integrity and frozen offscreen startup passed; desktop acceptance is owned by the user')

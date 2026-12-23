@@ -64,12 +64,13 @@ def archive_identity(key):
             groups = match.groupdict()
             dir_platform = groups["dir_platform"]
             file_platform = groups["file_platform"]
-            if dir_platform and file_platform and dir_platform != file_platform:
-                return None
             # linux_debian/linux_mint are archive-name variants of the one
-            # linux-x64 update platform.
+            # linux-x64 update platform; normalize before comparing with the
+            # storage directory, which always uses linux-x64.
             if file_platform in ("linux_debian-x64", "linux_mint-x64"):
                 file_platform = "linux-x64"
+            if dir_platform and file_platform and dir_platform != file_platform:
+                return None
             platform = dir_platform or file_platform or "win-x64"
             version_text = groups["version"]
             version = version_key(version_text)
