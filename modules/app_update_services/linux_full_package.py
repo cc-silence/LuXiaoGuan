@@ -89,9 +89,15 @@ def inventory(source, release, *, store=None, cancel=lambda:False, free_bytes=No
             or any(content_state(official[p])!=content_state(e) for p,e in incoming.items())):
         raise ValueError('Linux ZIP differs from its bundled baseline')
     fingerprint(source,release,check)
-    variant=getattr(release,'variant','') or embedded.get('variant') or 'linux_debian'
-    if variant not in ('linux_debian','linux_mint') or (
-            embedded.get('variant') and embedded['variant']!=variant):
+    # A signed manifest without a variant is a legacy Debian release: it
+    # may only carry a baseline that is also legacy/Debian. A Mint baseline
+    # under a variant-less signature would let a Debian client install a
+    # Mint package, so it is rejected instead of adopting the baseline
+    # variant. A signed variant must match the baseline when present.
+    from .release_targets import normalize_linux_variant, signed_linux_variant
+    embedded_variant=normalize_linux_variant(embedded.get('variant'))
+    variant=signed_linux_variant(getattr(release,'variant',''))
+    if embedded_variant!=variant:
         raise ValueError('Linux ZIP variant differs from signed release')
     result=dict(schema=2,product='RouterManager',platform='linux-x64',variant=variant,version=release.version,
                 resource_revision=release.resource_revision,files=sorted(entries,key=lambda e:e['path']),

@@ -131,7 +131,7 @@ class PlatformRetentionTests(unittest.TestCase):
         return retention.cleanup_retention(api=self.api,
             report_path=Path(self.temp.name) / "retention.json")
 
-    def test_four_slots_keep_only_current_and_never_cross_delete(self):
+    def test_six_slots_keep_only_current_and_never_cross_delete(self):
         report = self.clean()
         self.assertEqual(set(self.api.deleted), set(self.old))
         self.assertEqual(set(k for k in self.api.rows if k.startswith("files/")),

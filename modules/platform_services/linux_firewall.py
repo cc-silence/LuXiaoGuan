@@ -119,6 +119,45 @@ def _managed_rule_present(status_text: str) -> bool:
     return "10.0.0.0/8" in text and "allow out" in text and "routermanager" in text
 
 
+def _rule_suffix(rule) -> str:
+    return str(rule[-1]).rsplit(":", 1)[-1]
+
+
+def _present_rule_suffixes(status_text: str) -> set:
+    """Managed-rule comment suffixes actually present in ufw status output."""
+    pattern = re.escape(COMMENT_PREFIX) + r":([A-Za-z0-9]+)"
+    return set(re.findall(pattern, status_text))
+
+
+def _missing_rules(status_text: str) -> list:
+    present = _present_rule_suffixes(status_text)
+    return [rule for rule in RULES if _rule_suffix(rule) not in present]
+
+
+def _comment_status(status_text: str, password: str | None = None) -> str:
+    """Status text guaranteed to carry rule comments when ufw shows them.
+
+    Some ufw versions omit comments from ``status verbose`` but show them
+    in ``status numbered``; without comments a partial rule set cannot be
+    told apart from a complete one.
+    """
+    if COMMENT_PREFIX in status_text:
+        return status_text
+    try:
+        result = _run_ufw(["status", "numbered"], password=password, timeout=20)
+    except (LinuxFirewallError, SudoPasswordError):
+        return status_text
+    if result.returncode != 0:
+        return status_text
+    return status_text + (result.stdout or b"").decode("utf-8", errors="replace")
+
+
+def _all_managed_rules_present(status_text: str) -> bool:
+    # A partially applied rule set (interrupted ensure, manual deletion)
+    # is not ready: every one of the managed rules must be present.
+    return not _missing_rules(status_text)
+
+
 def persistent_allow_rules_ready(program_paths, password: str | None = None) -> bool:
     if not is_linux_firewall_applicable():
         return False
@@ -132,7 +171,7 @@ def persistent_allow_rules_ready(program_paths, password: str | None = None) -> 
         return True
     if ufw_default_outgoing(status) not in {"deny", "reject"}:
         return True
-    return _managed_rule_present(status)
+    return _all_managed_rules_present(_comment_status(status, password=password))
 
 
 def ensure_persistent_allow_rules(program_paths, password: str | None = None) -> list[str]:
@@ -152,14 +191,17 @@ def ensure_persistent_allow_rules(program_paths, password: str | None = None) ->
         return ["UFW 未启用，无需添加放行规则。"]
     if ufw_default_outgoing(status) not in {"deny", "reject"}:
         return ["UFW 默认出站未阻止，无需创建放行规则。"]
-    if _managed_rule_present(status):
+    missing = _missing_rules(_comment_status(status, password=password))
+    if not missing:
         return ["路小管的 Linux 防火墙放行规则已存在，无需重复添加。"]
 
     if not is_elevated() and not password:
         raise LinuxFirewallPermission("需要管理员密码才能添加 Linux 防火墙规则。")
 
+    # Add only the missing rules so a partially applied set is completed
+    # instead of being mistaken for ready or duplicated wholesale.
     messages = []
-    for rule in RULES:
+    for rule in missing:
         try:
             result = _run_ufw(list(rule), password=password, timeout=30)
         except SudoPasswordError as exc:
@@ -167,7 +209,10 @@ def ensure_persistent_allow_rules(program_paths, password: str | None = None) ->
         if result.returncode != 0:
             detail = (result.stdout or b"").decode("utf-8", errors="replace").strip()
             return messages + [f"防火墙规则添加失败：{detail or result.returncode}"]
-    messages.append("已添加路小管 Linux 防火墙放行规则（局域网访问和常用联网端口）。")
+    if len(missing) < len(RULES):
+        messages.append(f"已补齐路小管 Linux 防火墙放行规则（补加 {len(missing)} 条，共 {len(RULES)} 条）。")
+    else:
+        messages.append("已添加路小管 Linux 防火墙放行规则（局域网访问和常用联网端口）。")
     return messages
 
 

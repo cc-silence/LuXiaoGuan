@@ -52,9 +52,27 @@ const LINUX_CHANNELS = {
   "linux_mint-x64": "linux_mint-x64",
 };
 function manifestMatchesChannel(target, variant, channel) {
+  // Variant must be absent (legacy Debian) or exactly one known string;
+  // arrays/objects stringify into a matching channel name and are rejected.
+  if (variant !== undefined && variant !== null && variant !== "" &&
+      variant !== "linux_debian" && variant !== "linux_mint")
+    return false;
   if (channel === "win-x64") return target === "win-x64" && !variant;
   if (target !== "linux-x64") return false;
   return (variant || "linux_debian") + "-x64" === channel;
+}
+
+// Pre-split Debian manifests live under channel/linux-x64/*.json. Until the
+// first post-split Debian publication writes the new keys, fall back to the
+// legacy keys so old deployments keep serving Debian updates; once a new
+// key exists it always wins and the legacy key is never read again.
+async function getChannelObject(env, platform, lane) {
+  const key = platform === "win-x64"
+    ? (lane === "alpha" ? "channel/manifest.json" : "channel/stable.json")
+    : "channel/" + platform + "/" + lane + ".json";
+  const object = await env.UPDATES.get(key);
+  if (object || platform !== "linux_debian-x64") return object;
+  return env.UPDATES.get("channel/linux-x64/" + lane + ".json");
 }
 
 export default {
@@ -79,12 +97,13 @@ export default {
       const platforms=url.searchParams.getAll("platform");
       if(platforms.length>1 || [...url.searchParams.keys()].some(key=>key!=="platform"))
         return new Response("Invalid platform selector",{status:400});
-      const requested=platforms[0] || "win-x64";
-      if(requested!=="win-x64" && !(requested in LINUX_CHANNELS))
+      // No platform parameter is the legacy Windows request; an empty or
+      // unknown value (including Object.prototype names such as
+      // "constructor") is a client error, never the Windows manifest.
+      const requested=platforms.length ? platforms[0] : "win-x64";
+      if(requested!=="win-x64" && !Object.hasOwn(LINUX_CHANNELS, requested))
         return new Response("Unsupported platform",{status:400});
       const platform=requested==="win-x64" ? "win-x64" : LINUX_CHANNELS[requested];
-      const alphaKey=platform==="win-x64" ? "channel/manifest.json" : "channel/"+platform+"/alpha.json";
-      const stableKey=platform==="win-x64" ? "channel/stable.json" : "channel/"+platform+"/stable.json";
       const code=request.headers.get("X-RouterManager-Test-Code") || "";
       if (code) {
         if (!/^[A-Za-z0-9_-]{6,96}$/.test(code)) return new Response("Invalid testing code",{status:403,headers:{"Cache-Control":"no-store"}});
@@ -99,8 +118,8 @@ export default {
       const headers={"Cache-Control":"no-store","Vary":"X-RouterManager-Test-Code, X-RouterManager-Update-Mode","X-Content-Type-Options":"nosniff"};
       if (!object && code) {
         const [alphaObj, stableObj] = await Promise.all([
-          env.UPDATES.get(alphaKey),
-          env.UPDATES.get(stableKey),
+          getChannelObject(env, platform, "alpha"),
+          getChannelObject(env, platform, "stable"),
         ]);
         const [alpha, stable] = await Promise.all([
           parseManifestObject(alphaObj, platform),
@@ -126,8 +145,8 @@ export default {
         headers["Content-Type"] = "application/json; charset=utf-8";
         return new Response(request.method === "HEAD" ? null : chosen.text, {status: 200, headers});
       }
-      if(!object)object=await env.UPDATES.get(stableKey);
-      if (!object && !code) object=await env.UPDATES.get(alphaKey);
+      if(!object)object=await getChannelObject(env, platform, "stable");
+      if (!object && !code) object=await getChannelObject(env, platform, "alpha");
       if (!object) return new Response(null,{status:204,headers});
       if (object.size>65536) return new Response("Invalid manifest",{status:503,headers});
       const text=await object.text();

@@ -19,6 +19,10 @@ def artifacts(archive, folder, payload, previous=None):
         raise ValueError("Cross-platform catalog history is not accepted")
     if previous and version_key(payload["version"]) <= version_key(previous["version"]):
         raise ValueError("Linux catalog publication must advance its version")
+    from modules.app_update_services.release_targets import normalize_linux_variant, signed_linux_variant
+    variant = signed_linux_variant(payload.get("variant"))
+    if previous and normalize_linux_variant(previous.get("variant")) != variant:
+        raise ValueError("Linux catalog variant differs from the previous catalog")
     folder = Path(folder); folder.mkdir(parents=True, exist_ok=True)
     entries, objects, names, total = [], {}, set(), 0
     launcher_seen=False
@@ -69,7 +73,7 @@ def artifacts(archive, folder, payload, previous=None):
     from scripts.app_update_notes import clean_history
     history = clean_history(previous.get("history", []))
     history.append({key:payload[key] for key in ("version", "notes", "published_at")})
-    catalog = dict(schema=2, product="RouterManager", platform="linux-x64", version=payload["version"],
+    catalog = dict(schema=2, product="RouterManager", platform="linux-x64", variant=variant, version=payload["version"],
                    resource_revision=payload.get("resource_revision", 0), files=sorted(entries, key=lambda row:row["path"]),
                    retired=sorted(retired), history=history, migrations=[])
     history[-1]["resource_revision"] = catalog["resource_revision"]

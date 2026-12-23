@@ -93,8 +93,19 @@ def publish_app(archive, notes, previous_manifest=None, previous_catalog=None, *
     github_manifest=gh.switch_channel(name,manifest)
     result.update(github_manifest_url=github_manifest,github_archive_url=url,cloudflare_offline_preserved=True,
                   public_archive_check='zip-header-and-size')
+    if _channel=='linux_debian-x64':
+        # Pre-split clients without a proxy read the legacy GitHub asset
+        # linux-x64-<channel>.json; keep it switched to the same signed
+        # Debian manifest or those clients stop receiving updates.
+        legacy_name='linux-x64-'+channel+'.json'
+        result['legacy_github_manifest_url']=gh.switch_channel(legacy_name,manifest)
     _receipt(manifest.parent,**result)
     gh.retire_slot('app-'+_channel+'-', 'app-'+_channel+'-'+payload['version'],channel)
+    if _channel=='linux_debian-x64':
+        # The legacy manifest now references the linux_debian archive, so
+        # superseded app-linux-x64-* releases retire like the renamed slot.
+        gh.retire_slot('app-linux-x64-', 'app-'+_channel+'-'+payload['version'],channel,
+                       current_version=payload['version'])
     return result
 
 

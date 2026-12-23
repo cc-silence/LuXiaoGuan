@@ -150,7 +150,7 @@ def build_candidate(variant=None):
                 or any(row['status']!='passed' or row['tests']<1 or row['skipped'] for row in checks)):
             raise ValueError('Native Linux updater checks did not pass completely')
         admission=package/ADMISSION;admission.parent.mkdir(parents=True,exist_ok=True)
-        admission.write_text(json.dumps(dict(schema=1,platform='linux-x64',protocol=1,native_checks_passed=True,modules=list(NATIVE_MODULES)))+'\n',encoding='utf-8')
+        admission.write_text(json.dumps(dict(schema=1,platform='linux-x64',variant=variant['name'],protocol=1,native_checks_passed=True,modules=list(NATIVE_MODULES)))+'\n',encoding='utf-8')
         admission.chmod(0o644)
         layout.write_baseline(package,version,variant['name'])
         report.update(layout.verify_files(package,version,variant=variant['name']))

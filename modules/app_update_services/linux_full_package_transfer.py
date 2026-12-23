@@ -21,6 +21,15 @@ def download(worker):
     root=worker.root.absolute();cancel=worker.cancel_event.is_set
     release=verify_manifest(worker.manifest,PUBLIC_KEY,expected_platform='linux-x64')
     if release.catalog_url:raise ValueError('Linux full-package updates must not depend on a remote catalog')
+    # Defense in depth: re-check the installed variant at download time,
+    # before pruning caches or transferring bytes, not only in the checker.
+    from .catalog import BASELINE as _BASELINE,MAX_CATALOG_BYTES as _MAX
+    from .release_targets import baseline_linux_variant,require_same_linux_variant,signed_linux_variant
+    with RootedFiles(root) as _files:
+        _installed=json.loads(_files.read_bytes(_BASELINE,_MAX))
+    require_same_linux_variant(baseline_linux_variant(_installed),
+                               signed_linux_variant(release.variant),
+                               'Linux full-package download')
     deadline=time.monotonic()+900
     def check():
         if cancel():raise InterruptedError('Linux full-package download cancelled')

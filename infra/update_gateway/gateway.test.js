@@ -217,3 +217,65 @@ test("Mint and Debian channels are independent; legacy linux-x64 is Debian",asyn
   ?object(JSON.stringify({payload:{platform:"linux-x64",variant:"linux_debian",version:"1.0.4"}})):null;
  assert.equal((await get("/manifest?platform=linux_mint-x64",store)).status,503);
 });
+
+test("empty and prototype-chain platform selectors are rejected, not Windows",async()=>{
+ const store=env("1.0.13");
+ for(const query of ["platform=","platform=constructor","platform=toString",
+                     "platform=hasOwnProperty","platform=__proto__","platform=valueOf"])
+  assert.equal((await get("/manifest?"+query,store)).status,400,query);
+ assert.equal(store.calls.length,0);
+ // No platform parameter at all remains the legacy Windows request.
+ const response=await get("/manifest",store);
+ assert.equal(response.status,200);
+ assert.equal(JSON.parse(await response.text()).payload.version,"1.0.13");
+});
+
+test("non-string manifest variant is rejected on every channel",async()=>{
+ const store=env();
+ for(const variant of [["linux_mint"],{name:"linux_mint"},7,true]) {
+  store.UPDATES.get=async key=>key==="channel/linux_mint-x64/stable.json"
+   ?object(JSON.stringify({payload:{platform:"linux-x64",variant,version:"1.0.3"}})):null;
+  assert.equal((await get("/manifest?platform=linux_mint-x64",store)).status,503,
+               JSON.stringify(variant));
+ }
+ store.UPDATES.get=async key=>key==="channel/stable.json"
+  ?object(JSON.stringify({payload:{platform:"win-x64",variant:["linux_mint"],version:"1.0.3"}})):null;
+ assert.equal((await get("/manifest?platform=win-x64",store)).status,503);
+});
+
+test("legacy Debian channel keys serve until the new keys exist",async()=>{
+ const store=env();
+ const reads=[];
+ store.UPDATES.get=async key=>{
+  reads.push(key);
+  if(key==="channel/linux-x64/stable.json")
+   return object(JSON.stringify({payload:{platform:"linux-x64",version:"1.0.4"}}));
+  if(key==="channel/linux-x64/alpha.json")
+   return object(JSON.stringify({payload:{platform:"linux-x64",version:"1.0.5_alpha"}}));
+  return null;
+ };
+ let response=await get("/manifest?platform=linux-x64",store);
+ assert.equal(JSON.parse(await response.text()).payload.version,"1.0.4");
+ response=await get("/manifest?platform=linux_debian-x64",store,
+                    {headers:{"X-RouterManager-Test-Code":"fixture-code"}});
+ assert.equal(JSON.parse(await response.text()).payload.version,"1.0.5_alpha");
+ assert.ok(reads.includes("channel/linux_debian-x64/stable.json"));
+ assert.ok(reads.includes("channel/linux-x64/stable.json"));
+ // Once the new key exists it wins and the legacy key is not read.
+ reads.length=0;
+ store.UPDATES.get=async key=>{
+  reads.push(key);
+  if(key==="channel/linux_debian-x64/stable.json")
+   return object(JSON.stringify({payload:{platform:"linux-x64",variant:"linux_debian",version:"1.0.6"}}));
+  if(key==="channel/linux-x64/stable.json")
+   return object(JSON.stringify({payload:{platform:"linux-x64",version:"1.0.4"}}));
+  return null;
+ };
+ response=await get("/manifest?platform=linux-x64",store);
+ assert.equal(JSON.parse(await response.text()).payload.version,"1.0.6");
+ assert.ok(!reads.includes("channel/linux-x64/stable.json"));
+ // Mint never falls back to the legacy Debian keys.
+ store.UPDATES.get=async key=>key==="channel/linux-x64/stable.json"
+  ?object(JSON.stringify({payload:{platform:"linux-x64",version:"1.0.4"}})):null;
+ assert.equal((await get("/manifest?platform=linux_mint-x64",store)).status,204);
+});

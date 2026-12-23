@@ -136,7 +136,10 @@ def switch_channel(name, manifest):
     return asset_url(CHANNEL_TAG,name)
 
 
-def retire_slot(prefix, current, channel=None):
+def retire_slot(prefix, current, channel=None, *, current_version=None):
+    # current_version lets a legacy prefix (app-linux-x64-) retire against
+    # the version now published under the renamed prefix
+    # (app-linux_debian-x64-), whose release must still exist as current.
     from modules.app_update_services.release_targets import release_channel
     rows=api('releases?per_page=100')
     if len(rows)>=100:raise ValueError('Release inventory requires pagination before cleanup')
@@ -156,7 +159,8 @@ def retire_slot(prefix, current, channel=None):
             try:
                 if release_channel(suffix)!=channel:continue
                 from modules.app_update_services.manifest import version_key
-                if version_key(suffix)>=version_key(current[len(prefix):]):continue
+                keep=current_version if current_version is not None else current[len(prefix):]
+                if version_key(suffix)>=version_key(keep):continue
             except ValueError:continue
         else:
             import re

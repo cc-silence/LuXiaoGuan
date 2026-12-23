@@ -21,7 +21,7 @@ from scripts.release_metadata import metadata_path
 from .storage import ensure_space, publication_lock, StorageQuotaError
 from .retention import cleanup_retention
 from scripts.build_cleanup import cleanup_publishing
-from modules.app_update_services.release_targets import channel_key, manifest_endpoint, validate_platform, compatibility_key, archive_key, channel_platform, payload_platform
+from modules.app_update_services.release_targets import channel_key, manifest_endpoint, compatibility_key, archive_key, channel_platform, payload_platform, normalize_linux_variant
 from .alpha_space import reserve_alpha_space, resume_alpha_space, prepared_alpha, assert_alpha_channel, complete_alpha_space
 
 
@@ -76,11 +76,49 @@ def _comparable(payload):
     return result
 
 
+def _descriptor_identity(descriptor, archive_name):
+    """Reconcile descriptor platform/variant before any channel is touched.
+
+    The descriptor platform is a package platform (win-x64/linux-x64),
+    never a channel identifier such as linux_mint-x64. For Linux the
+    descriptor variant (missing = legacy Debian), the archive filename
+    tag, the bundled baseline variant and the bundled channel
+    configuration must all agree; the last two are checked against this
+    variant by verify_archive during prepare().
+    """
+    if not isinstance(descriptor, dict):
+        raise ValueError("Release descriptor is invalid")
+    platform = descriptor.get("platform")
+    if platform not in ("win-x64", "linux-x64"):
+        raise ValueError("Release descriptor platform must be win-x64 or linux-x64, "
+                         "not a channel identifier: %r" % (platform,))
+    if platform == "win-x64":
+        if descriptor.get("variant") is not None:
+            raise ValueError("Windows release descriptor must not carry a Linux variant")
+        if descriptor.get("mint_compatibility") is not None:
+            raise ValueError("Windows release descriptor must not carry mint_compatibility")
+        return platform, "win-x64", None
+    variant = normalize_linux_variant(descriptor.get("variant"))
+    from scripts.linux_variants import archive_variant
+    tag_variant = archive_variant(archive_name)
+    if tag_variant != variant:
+        raise ValueError("Archive filename variant %s differs from descriptor variant %s"
+                         % (tag_variant, variant))
+    compatibility = descriptor.get("mint_compatibility")
+    if variant == "linux_mint" and compatibility != "linux-mint-21-and-22":
+        # A Mint-22-only (or unknown-host) build must not be published to
+        # the shared Mint 21/22 channel as if it ran on both.
+        raise ValueError("linux_mint package with mint_compatibility=%r cannot be "
+                         "published to the Linux Mint 21/22 channel" % (compatibility,))
+    if variant == "linux_debian" and compatibility is not None:
+        raise ValueError("linux_debian descriptor must not carry mint_compatibility")
+    return platform, variant + "-x64", variant
+
+
 def prepare(archive, notes, previous_manifest=None, previous_catalog=None, *, legacy_bridge=False, mirror=False):
     archive = Path(archive).resolve()
     descriptor = json.loads(metadata_path(archive,".release.json",existing=True).read_text(encoding="utf-8"))
-    platform=validate_platform(descriptor.get("platform"))
-    channel=channel_platform(descriptor)
+    platform, channel, variant = _descriptor_identity(descriptor, archive.name)
     if legacy_bridge and platform!="win-x64":raise ValueError("Legacy bridge is only supported for existing Windows clients")
     if descriptor.get("product") != "RouterManager":
         raise ValueError("Only verified RouterManager releases may be published")
@@ -97,7 +135,10 @@ def prepare(archive, notes, previous_manifest=None, previous_catalog=None, *, le
             raise ValueError("Application ZIP is incomplete or belongs to another product")
     if platform=="linux-x64":
         from scripts.linux_package_validation import verify_archive
-        verify_archive(archive,descriptor["version"])
+        # Baseline variant + bundled channel configuration must agree with
+        # the descriptor variant and archive tag checked above; any
+        # mismatch rejects here, before signing or switching a channel.
+        verify_archive(archive,descriptor["version"],variant=variant)
     previous = None
     release = None
     if previous_manifest is not None:
@@ -111,7 +152,7 @@ def prepare(archive, notes, previous_manifest=None, previous_catalog=None, *, le
         url=gateway()+"/"+archive_key(channel,digest,archive.name), size=archive.stat().st_size,
         sha256=digest, published_at=datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds"))
     if platform == "linux-x64":
-        payload["variant"] = descriptor.get("variant") or "linux_debian"
+        payload["variant"] = variant
     payload["delivery_mode"] = "full-package"
     if mirror:
         from modules.app_update_services.sources import asset_url
@@ -203,7 +244,10 @@ def _publication_platform(archive):
         return "win-x64"
     if not descriptor.is_file():
         return "win-x64"
-    return channel_platform(json.loads(descriptor.read_text(encoding="utf-8")))
+    data = json.loads(descriptor.read_text(encoding="utf-8"))
+    # Reject channel identifiers / invalid variants before reading or
+    # switching any channel; prepare() performs the full reconciliation.
+    return _descriptor_identity(data, Path(archive).name)[1]
 
 
 @publication_lock

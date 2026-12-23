@@ -44,6 +44,7 @@ class UpdateChecker(QObject):
         self._error = ""
         self.resource_revision = 0
         self._linux_variant = "linux_debian"
+        self._baseline_error = ""
         self._load_revision()
         from modules.platform_services.app_update_access import read_code
         self.test_code = '' if package_unavailable_reason() or require_package_platform()=='linux-x64' else read_code()
@@ -60,18 +61,44 @@ class UpdateChecker(QObject):
         self._deadline.timeout.connect(self._timeout)
 
     def _load_revision(self):
+        # A damaged installed baseline must degrade updates, never crash
+        # startup: record the error and let check() report it without any
+        # network request. A present-but-invalid variant is an identity
+        # error (stop checking); only a missing variant means a legacy
+        # Debian package.
         path = self.config_path.parent.parent / "resources/app-update-baseline.json"
-        if path.is_file():
+        if not path.is_file():
+            return
+        try:
             if path.stat().st_size > 8 * 1024 * 1024:
                 raise ValueError("Installed baseline exceeds size limit")
             baseline = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(baseline, dict):
+                raise ValueError("Installed baseline is invalid")
             # Variant is package identity; read it even if the baseline
             # version differs, or a Mint install would check Debian.
-            # Pre-variant packages were Debian builds.
-            variant = baseline.get("variant") or "linux_debian"
-            self._linux_variant = variant if variant in ("linux_debian", "linux_mint") else "linux_debian"
+            from .release_targets import normalize_linux_variant
+            try:
+                self._linux_variant = normalize_linux_variant(baseline.get("variant"))
+            except ValueError:
+                # Windows packages do not use the Linux variant; do not let
+                # a stray field disable Windows updates there.
+                try:
+                    platform = require_package_platform()
+                except ValueError:
+                    platform = ""
+                if platform == "linux-x64":
+                    raise
             if baseline.get("version") == self.current_version:
-                self.resource_revision = int(baseline.get("resource_revision", 0))
+                revision = baseline.get("resource_revision", 0)
+                if type(revision) is not int or not 0 <= revision <= 1000000000:
+                    raise ValueError("Installed baseline revision is invalid")
+                self.resource_revision = revision
+        except (OSError, ValueError, TypeError) as exc:
+            self._baseline_error = (
+                "Installed update baseline is damaged; automatic updates "
+                "are unavailable until the package is reinstalled.")
+            record("baseline_unavailable", error_type=type(exc).__name__)
 
     @property
     def active(self):
@@ -81,6 +108,10 @@ class UpdateChecker(QObject):
         """Run one check, trying direct after configured proxies fail."""
         if self.active:
             self._manual = self._manual or manual
+            return False
+        if getattr(self, "_baseline_error", ""):
+            record("check_configuration_failed", error_type="BaselineError")
+            self.failed.emit(self._baseline_error, manual)
             return False
         self._manual = manual
         self._stopped = False
@@ -281,8 +312,10 @@ class UpdateChecker(QObject):
                 else:
                     self.manifest_data = bytes(self._data)
                     release = verify_manifest(self.manifest_data, self.public_key)
+                    from .release_targets import signed_linux_variant
                     if getattr(self, "_package_platform", "") == "linux-x64" and (
-                            release.variant or "linux_debian") != getattr(self, "_linux_variant", "linux_debian"):
+                            signed_linux_variant(release.variant)
+                            != getattr(self, "_linux_variant", "linux_debian")):
                         raise ValueError("Update variant does not match this package")
                     if getattr(self, '_source', '') == 'github':
                         payload = json.loads(self.manifest_data)['payload']

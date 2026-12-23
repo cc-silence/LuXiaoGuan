@@ -129,10 +129,6 @@ class BuildHostCompatibilityTests(unittest.TestCase):
                          "unknown-build-host")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class UpdateChannelSplitTests(unittest.TestCase):
     def test_variant_channels_are_independent_and_legacy_is_debian(self):
         from modules.app_update_services.release_targets import (
@@ -183,3 +179,7 @@ class UpdateChannelSplitTests(unittest.TestCase):
                 {"version": "1.3.8", "variant": "linux_mint", "resource_revision": 0}))
             checker = UpdateChecker("1.3.9", root / "cfg/x.json")
             self.assertEqual(checker._linux_variant, "linux_mint")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -4,12 +4,14 @@ from pathlib import PurePosixPath
 from .catalog import BASELINE
 from .linux_catalog import validate_entries, managed_linux_path, MAX_FILES
 from .manifest import canonical, version_key
+from .release_targets import baseline_linux_variant, require_same_linux_variant
 
 
 def catalog_files(catalog):
     if (not isinstance(catalog,dict) or catalog.get('schema')!=2 or catalog.get('product')!='RouterManager'
             or catalog.get('platform')!='linux-x64' or catalog.get('migrations',[])!=[]):
         raise ValueError('A native Linux catalog without configuration migrations is required')
+    baseline_linux_variant(catalog)
     version_key(catalog['version'])
     revision=catalog.get('resource_revision',0)
     if type(revision) is not int or revision<0:raise ValueError('Invalid Linux resource revision')
@@ -42,6 +44,9 @@ def plan(files, catalog, check=lambda:None, *, collect_conflicts=False):
     if old_raw is not None:
         import json
         old=json.loads(old_raw);previous=catalog_files(old)
+        require_same_linux_variant(baseline_linux_variant(old),
+                                   baseline_linux_variant(catalog),
+                                   'Linux install plan')
         current=(version_key(old['version']),old.get('resource_revision',0))
         future=(version_key(catalog['version']),catalog.get('resource_revision',0))
         if future<=current:raise ValueError('Linux update must advance version or resource revision')

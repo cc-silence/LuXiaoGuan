@@ -55,6 +55,17 @@ def download(worker,plan):
     if cancel():raise InterruptedError('Linux update cancelled')
     release=verify_manifest(worker.manifest,PUBLIC_KEY,expected_platform='linux-x64')
     parse_catalog(canonical(worker.catalog),release)
+    # Defense in depth: re-check the installed variant at download time.
+    from .catalog import BASELINE as _BASELINE
+    from .release_targets import baseline_linux_variant,require_same_linux_variant,signed_linux_variant
+    with RootedFiles(root) as _files:
+        _installed=json.loads(_files.read_bytes(_BASELINE,8*1024*1024))
+    require_same_linux_variant(baseline_linux_variant(_installed),
+                               signed_linux_variant(release.variant),
+                               'Linux download')
+    require_same_linux_variant(baseline_linux_variant(_installed),
+                               baseline_linux_variant(worker.catalog),
+                               'Linux download catalog')
     stage=root/CACHE_DIRECTORY/release.catalog_sha256
     from .linux_update_cache import prune_completed
     prune_completed(root,current_version=release.version,keep_stage=stage,cancel=cancel)

@@ -19,24 +19,24 @@
 - 修改 `modules/capture_services/` 或 `modules/main_pages/packet_capture/` 前，完整读取各目录的专项规则。
 - 能并行就必须并行：互不依赖且环境允许的读取、检查、测试、审查和实现任务，应主动多开子代理或子进程协作，不必再次询问。先划分文件与资源边界，禁止多个任务同时修改同一文件；有先后依赖或资源冲突的步骤按顺序执行。主代理负责汇总、检查相互影响和最终验证；并行任务须有超时、取消、异常报告和收尾清理，不为凑数量重复工作。
 
-## Windows 与 Debian 12 双平台开发要求
+## Windows、Debian 12/13 与 Linux Mint 21/22 多平台开发要求
 
-- Linux 适配不得破坏已验证正常的 Windows 功能。修复 Linux 问题前，先核对 Windows 当前固定依赖版本、公共调用链和原有行为；修改公共组件必须兼容两端依赖，不得仅以 Linux 新版本依赖的测试通过代替 Windows 验证。确属系统差异的实现收敛到平台服务或公共兼容入口，不把 Linux 专用行为无条件施加到 Windows。
+- Linux 适配（Debian 与 Mint 两个变体）不得破坏已验证正常的 Windows 功能。修复 Linux 问题前，先核对 Windows 当前固定依赖版本、公共调用链和原有行为；修改公共组件必须兼容两端依赖，不得仅以 Linux 新版本依赖的测试通过代替 Windows 验证。确属系统差异的实现收敛到平台服务或公共兼容入口，不把 Linux 专用行为无条件施加到 Windows。
 - 双平台修复交付时分别记录 Windows 与 Linux 的验证环境、执行项、结果和未验证项；没有 Windows 实际运行证据时，必须明确写“Windows 实机待复测”，不得宣称 Windows 已验收。发现可能破坏 Windows 现有功能且无法兼容时，先说明影响并与用户协调，不直接牺牲 Windows 行为。
 
-- 软件的桌面运行目标为 Windows 和 Debian 12。此要求适用于后续新增功能、问题修复、依赖升级、界面、测试、打包和自动更新，不等到最终打包时才适配 Linux。Debian 12 指运行本软件的电脑系统，不替代下文的 OpenWrt 路由器兼容范围。
+- 软件的桌面运行目标为 Windows、Debian 12/13（`linux_debian` 变体）和 Linux Mint 21/22（`linux_mint` 变体）。此要求适用于后续新增功能、问题修复、依赖升级、界面、测试、打包和自动更新，不等到最终打包时才适配 Linux。Debian/Mint 指运行本软件的电脑系统，不替代下文的 OpenWrt 路由器兼容范围。两个 Linux 变体共用代码、各自独立更新通道（`linux_debian-x64` / `linux_mint-x64`），拆分前的旧 `linux-x64` 通道归 Debian；变体细节见 `docs/linux-variants.md`。
 - 维护同一套源码与公共业务逻辑，不复制两套长期维护的项目。动手前沿实际调用链检查两个系统的影响；交付时说明共用逻辑、系统差异及各自验证结果。
 - 操作系统差异集中在平台服务和构建入口，通过公共接口及能力探测选择实现；页面和业务服务不散落平台分支。不在 Debian 导入链上无条件加载 winreg、Windows DLL、COM 或仅 Windows 可用的依赖。
 - 本机路径使用 pathlib 或系统目录接口，遵守 Linux 文件名大小写和执行权限；不硬编码盘符、反斜杠、用户目录或可执行文件后缀。路由器远端路径仍按 POSIX 规则处理，不能混用本机路径。
-- 外部进程按平台选择工具与参数，优先参数列表，不依赖 Windows shell、PowerShell 或批处理。依赖按平台声明并延迟加载；核实 Python、Qt/PySide6、系统库及外部工具在 Debian 12 上的可用版本，涉及实现时查阅官方资料，不凭记忆推断。
+- 外部进程按平台选择工具与参数，优先参数列表，不依赖 Windows shell、PowerShell 或批处理。依赖按平台声明并延迟加载；核实 Python、Qt/PySide6、系统库及外部工具在 Debian 12/13 与 Linux Mint 21/22 上的可用版本，涉及实现时查阅官方资料，不凭记忆推断。
 - 配置、日志、缓存、凭据、单实例、桌面快捷方式、文件打开与回收站、终端、网络探测、防火墙、权限提升、托盘和自启动均通过对应平台实现。凭据不得因 Linux 适配退回明文；不得要求整个软件以 root 身份运行或关闭防火墙来代替适配。
-- Windows 专项功能和限制仅适用于 Windows。Debian 12 缺少对应能力时，必须明确说明原因并与用户协调替代方案，不用空实现返回成功，不暗中删减功能，也不改变已验证的 Windows 行为。
-- 界面复用公共 Qt 组件和主题；同时检查两个系统的中文字体、图标、明暗主题、缩放、布局、文件对话框、窗口拖动与缩放和托盘行为。Debian 12 按实际桌面环境及 X11/Wayland 会话验证，不把某一种会话的通过结果推广为全部支持。
-- 共用逻辑保留定向回归；平台接口分别覆盖实现、缺依赖、取消和失败收尾。受改动影响的平台都要验证，且 Debian 12 必须实际检查依赖安装、导入与启动、相关核心功能及退出清理。模拟平台分支、Windows 测试或离屏绘制不等于 Debian 12 实机运行通过。
-- 当前没有 Debian 12 验证环境或必要设备时，可继续完成不依赖它的工作，但须明确记录待验证项和验收步骤；不得宣称双平台已兼容。Debian 12 的处理器架构已确认为 Intel/AMD x86-64；不擅自扩展为 ARM 或其他架构支持。
-- Windows 和 Debian 12 使用同一产品版本、分别在对应系统的受控环境构建与验收，不能将 Windows 产物改名当作 Linux 版。Windows 保留现有 EXE/ZIP 契约；Debian 安装包格式在发布前确定，并检查系统依赖、安装、启动、升级、回滚与卸载后的用户数据保留。
-- 更新清单、下载包和签名必须校验产品、系统、处理器架构及发布通道，拒绝跨系统或跨架构更新。远端按 Windows/Linux 和正式版/alpha 四个槽各保留一版；本地最新可用构建保留按系统和架构分别计算，同时遵守现有总存储上限，不让一个平台的发布清理另一个平台的可用版本。
-- 后续 CI 应覆盖 Windows 和 Debian 12 的适用检查。CI 尚未配置或某平台尚未通过时，如实记录差距，不通过跳过检查宣称双平台验收完成；远端路由器操作仍遵守专项确认与回滚要求。
+- Windows 专项功能和限制仅适用于 Windows。Debian/Mint 缺少对应能力时，必须明确说明原因并与用户协调替代方案，不用空实现返回成功，不暗中删减功能，也不改变已验证的 Windows 行为。
+- 界面复用公共 Qt 组件和主题；同时检查两个系统的中文字体、图标、明暗主题、缩放、布局、文件对话框、窗口拖动与缩放和托盘行为。Debian/Mint 按实际桌面环境及 X11/Wayland 会话验证，不把某一种会话的通过结果推广为全部支持。
+- 共用逻辑保留定向回归；平台接口分别覆盖实现、缺依赖、取消和失败收尾。受改动影响的平台都要验证，且 Debian/Mint 必须实际检查依赖安装、导入与启动、相关核心功能及退出清理。模拟平台分支、Windows 测试或离屏绘制不等于 Debian/Mint 实机运行通过。
+- 当前没有 Debian/Mint 验证环境或必要设备时，可继续完成不依赖它的工作，但须明确记录待验证项和验收步骤；不得宣称多平台已兼容。Debian/Mint 的处理器架构已确认为 Intel/AMD x86-64；不擅自扩展为 ARM 或其他架构支持。
+- Windows、Debian 与 Mint 使用同一产品版本、分别在对应系统的受控环境构建与验收，不能将 Windows 产物改名当作 Linux 版，也不能将一个 Linux 变体的产物改名当作另一变体。Windows 保留现有 EXE/ZIP 契约；Linux 安装包格式在发布前确定，并检查系统依赖、安装、启动、升级、回滚与卸载后的用户数据保留。
+- 更新清单、下载包和签名必须校验产品、系统、处理器架构及发布通道，拒绝跨系统或跨架构更新。远端按 Windows、linux_debian、linux_mint 三个平台与正式版/alpha 共六个槽各保留一版；本地最新可用构建保留按系统和架构分别计算，同时遵守现有总存储上限，不让一个平台的发布清理另一个平台的可用版本。
+- 后续 CI 应覆盖 Windows、Debian 与 Mint 的适用检查。CI 尚未配置或某平台尚未通过时，如实记录差距，不通过跳过检查宣称双平台验收完成；远端路由器操作仍遵守专项确认与回滚要求。
 
 ## 主题与公共组件
 
@@ -44,7 +44,7 @@
 - 主窗口样式由 `router_app/appearance.py` 组合，外框使用 `themes/router_chrome_*.qss`；业务页使用 `CapturePageStyleManager`；设置和弹窗各自使用 `build_base_stylesheet()`。
 - 禁止把整套设置窗口 QSS 套到主窗口，防止通用按钮对齐、字体和 `QScrollArea QWidget` 背景规则泄漏到业务页。不逐个控件叠加反向补丁。
 - 颜色、边框和背景写入 QSS。同时支持明暗主题；缩放从原始尺寸计算，不重复缩放当前值。标题栏与导航保留图标入口和左下角设置。
-- 复用 `common_widgets/`、`CommonComboBox`、公共复选框片段、`InfoPanel` 和 `FramelessDialog`，不另造一套同类控件。本地文件选择优先使用所在系统的原生对话框；Debian 12 不可用时使用公共 Qt 对话框，不无条件调用 Windows 接口。
+- 复用 `common_widgets/`、`CommonComboBox`、公共复选框片段、`InfoPanel` 和 `FramelessDialog`，不另造一套同类控件。本地文件选择优先使用所在系统的原生对话框；Debian/Mint 不可用时使用公共 Qt 对话框，不无条件调用 Windows 接口。
 - 页面打开不同步扫描、探测或解析大文件；样式不反复刷新整棵控件树。静态缓存有界，日志和列表不无界增长。
 - 界面验收必须看实际绘制，检查按钮居中、文字裁切、复选框背景条、明暗图标和缩放，不能只看样式字符串或模型值。
 
@@ -101,10 +101,10 @@
 
 ## 发布版本保留规则
 
-- Keep one current full software ZIP in each Windows/Linux stable/alpha slot; remove superseded software after verification. GitHub offline bundles retain the current version per kind. The owner authorized retirement/removal of legacy Cloudflare offline archives, signatures and channels on 2026-12-12; they no longer require preservation.
+- Keep one current full software ZIP in each of the six slots (Windows, linux_debian and linux_mint, stable and alpha each); remove superseded software after verification. GitHub offline bundles retain the current version per kind. The owner authorized retirement/removal of legacy Cloudflare offline archives, signatures and channels on 2026-12-12; they no longer require preservation.
 - 正常发布先完整上传并校验公开下载文件和签名，再切换更新清单；确认客户端可读取后，自动删除超额旧包。正式版不得提前删除当前可用版。alpha 只有在存储上限不足时允许先删除同系统旧 alpha，再上传新版；不得删除正式版或另一系统当前包腾空间。
 - 上传前计算整个仓库和本次上传峰值，保持低于 1,000,000,000 字节。alpha 配额例外必须先保存可恢复的签名准备记录、将该 alpha 通道切为“正在发布”、复查并确认旧包删除，再上传；中断可用同一份已验证准备结果续传，未验收新版前不得宣称发布成功。即使删除旧 alpha 后仍不足则停止，不触碰其他有效包。
-- 应用采用完整 ZIP 自动更新：软件内下载完整包，下载验签和校验后准备文件，必须等待用户点击重启并安装更新且确认后，才能备份、替换并重启；不得在下载完成回调中自动安装或退出，保留用户配置，失败回滚。云端只上传完整包和签名版本通知，禁止生成或上传 blobs/catalog 增量文件。本地安装清单必须由已验证 ZIP 派生，安装前重新校验，不信任可被篡改的缓存清单。 仅允许用户已明确授权的一次性旧版过渡发布使用 --legacy-bridge 生成一套旧更新文件；普通后续发布仍仅上传完整包。过渡版独立通道、安装包和引用的增量文件必须保护，不得随下一版自动清理，待用户确认结束过渡后再删除。 过渡期间明确允许在四个常规发布槽之外临时额外保留一份受保护的过渡完整包，全局最多一套过渡入口。
+- 应用采用完整 ZIP 自动更新：软件内下载完整包，下载验签和校验后准备文件，必须等待用户点击重启并安装更新且确认后，才能备份、替换并重启；不得在下载完成回调中自动安装或退出，保留用户配置，失败回滚。云端只上传完整包和签名版本通知，禁止生成或上传 blobs/catalog 增量文件。本地安装清单必须由已验证 ZIP 派生，安装前重新校验，不信任可被篡改的缓存清单。 仅允许用户已明确授权的一次性旧版过渡发布使用 --legacy-bridge 生成一套旧更新文件；普通后续发布仍仅上传完整包。过渡版独立通道、安装包和引用的增量文件必须保护，不得随下一版自动清理，待用户确认结束过渡后再删除。 过渡期间明确允许在六个常规发布槽之外临时额外保留一份受保护的过渡完整包，全局最多一套过渡入口。
 - 主程序文件名属于已发布客户端的更新契约，固定使用 LuXiaoGuan.exe；中文产品显示名称独立维护。发布前必须用上一代已发布客户端核验新清单和目录，不得只用当前源码自测。
 - 发布 alpha 版本默认沿用本机系统凭据中已保存的发布者内测码（RouterManager/Updates/TestingCode/Publisher，通过 modules.platform_services.app_update_access.read_code(publisher=True) 读取），不再向用户重复询问内测码；禁止将内测码明文写入仓库、日志或命令参数。
 
@@ -159,7 +159,7 @@
 - Build with the pinned project .venv and increment the product patch version once per new package. Windows and Linux application builds and publication omit source-to-bytecode comparisons and Linux pre/post-build source inventory comparisons. Check signed inputs, ZIP integrity, platform/architecture, Linux ELF/permissions, and the prior-client update contract before publishing. On 2026-12-12 the owner took responsibility for Windows/Linux native and desktop functional acceptance: agent-run acceptance and native_validated/desktop_validated markers are not packaging/publication prerequisites. This explicit publication exception supersedes earlier mandatory agent desktop acceptance rules. Do not fabricate acceptance evidence or mark unperformed checks as passed; Windows checks do not establish Linux native validation.
 - For stable and alpha software, anonymously probe the ZIP signature and total size on both hosts before switching signed notices. Check GitHub's reported digest when available. Do not download whole software archives for publication verification. Keep full client checks and offline bundle verification. Keep a resumable receipt. Partial upload or one-host success is not a completed publication. Verify no-code, invalid-code and valid-code behavior after switching. Refresh offline support inventories with real published endpoints.
 - Owner rule (2026-12-13): publication transfers must survive dropped proxy connections instead of restarting from zero. Public-byte verification and archive downloads resume from the verified partial offset with HTTP Range and same-route retries, then fall back to the remaining routes; a partial file is trusted only after its signed size and SHA256 match. Cloudflare R2 REST uploads are atomic whole-object PUTs, so immutable keys resend identical bytes on the same route (bounded attempts) and a retried publication resumes at the failed stage from its receipt; do not add new credentials or weaken TLS to obtain multipart resume the REST identity lacks. Only connection resets, timeouts and proxy failures are retryable; version/platform/size/hash/signature/redirect mismatches remain terminal. Size full-ZIP transfer deadlines to the configured proxy's real throughput (3600 s), not a fixed 15-minute cap.
-- Keep one current software release per platform/channel and one current offline bundle per kind on GitHub after verification; Cloudflare software retains its existing protected bridge and four-slot rules and total 1,000,000,000-byte peak limit. Retired Cloudflare offline resources may be removed under the owner authorization above; protect stable software, the software bridge and another platform's current release.
+- Keep one current software release per platform/channel and one current offline bundle per kind on GitHub after verification; Cloudflare software retains its existing protected bridge and six-slot rules and total 1,000,000,000-byte peak limit. Retired Cloudflare offline resources may be removed under the owner authorization above; protect stable software, the software bridge and another platform's current release.
 
 - Offline bundle download and manifest requests must retain the existing selected proxy/direct route policy; the software-only GitHub direct fallback must not override dependency download settings. Verify the real proxy route before release.
 

@@ -33,12 +33,51 @@ def variant_platform(variant):
     return variant + "-x64"
 
 
+def normalize_linux_variant(value):
+    """Variant recorded inside a package/descriptor; missing means legacy Debian.
+
+    A present but unknown value (including an empty string or a non-string)
+    is an identity error, never silently Debian: that would route a Mint
+    package onto the Debian channel.
+    """
+    if value is None:
+        return "linux_debian"
+    if value not in LINUX_VARIANTS:
+        raise ValueError("Unsupported Linux variant: %r" % (value,))
+    return value
+
+
+def signed_linux_variant(value):
+    """Variant from a signed manifest; absent/empty is a legacy Debian build."""
+    if value in (None, ""):
+        return "linux_debian"
+    return normalize_linux_variant(value)
+
+
+def baseline_linux_variant(baseline):
+    """Variant of an installed/bundled baseline dict (missing = legacy Debian)."""
+    if not isinstance(baseline, dict):
+        raise ValueError("Invalid Linux baseline")
+    return normalize_linux_variant(baseline.get("variant"))
+
+
+def require_same_linux_variant(installed, incoming, what="Linux update"):
+    """Defense in depth: an update must stay on the installed variant."""
+    installed = normalize_linux_variant(installed)
+    incoming = normalize_linux_variant(incoming)
+    if installed != incoming:
+        raise ValueError(
+            "%s variant %s does not match the installed %s package"
+            % (what, incoming, installed))
+    return incoming
+
+
 def channel_platform(payload):
     """Channel identity for a manifest payload or release descriptor."""
     platform = validate_platform(payload.get("platform", "win-x64"))
     if platform != LEGACY_LINUX_PLATFORM:
         return platform
-    return variant_platform(payload.get("variant") or "linux_debian")
+    return variant_platform(signed_linux_variant(payload.get("variant")))
 
 
 def payload_platform(channel):

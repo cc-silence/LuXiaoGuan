@@ -36,13 +36,17 @@ def accept(report_path,variant=None):
     report_variant=report.get('variant') or 'linux_debian'
     if report_variant!=variant['name']:
         raise ValueError('Candidate variant '+str(report_variant)+' does not match --variant '+variant['name'])
-    allowed_tags={variant['archive_tag']} | ({'linux-x64'} if variant['name']=='linux_debian' else set())
-    if not any('_'+tag+'_' in archive.name for tag in allowed_tags):
+    # Exact tag segment only; a substring such as xlinux_mint-x64 or a
+    # name carrying both tags must not be accepted as either variant.
+    from scripts.linux_variants import archive_variant
+    if archive_variant(archive.name)!=variant['name']:
         raise ValueError('Candidate archive name does not carry the '+variant['name']+' tag: '+archive.name)
     if (report.get('status')!='candidate-built-desktop-acceptance-pending' or archive.is_symlink()
             or file_sha256(archive)!=report['sha256']):raise ValueError('Candidate is not verified')
     from scripts.linux_package_validation import verify_archive
-    verify_archive(archive,report['version'])
+    # Bundled baseline variant and channel configuration must match the
+    # accepted variant before any native acceptance work runs.
+    verify_archive(archive,report['version'],variant=variant['name'])
     logs=report_path.parent/'native-acceptance';logs.mkdir(exist_ok=True)
     from modules.platform_services.linux_update_admission import NATIVE_MODULES
     run_build([sys.executable,str(ROOT/'scripts/run_compatibility_audit.py'),'--output',str(logs/'checks'),'--timeout','120','--workers','2',*NATIVE_MODULES],logs,'native-checks',900)
@@ -64,7 +68,7 @@ def accept(report_path,variant=None):
                 import io
                 output.create(BASELINE,byte_state(baseline),io.BytesIO(baseline))
                 output.create(LAUNCHER,byte_state(SCRIPT,0o755),io.BytesIO(SCRIPT))
-        layout.verify_files(package,report['version'])
+        layout.verify_files(package,report['version'],variant=variant['name'])
         env=environment(home/'user');env.pop('QT_QPA_PLATFORM',None);marker=home/'user/config/user-preservation.txt';marker.parent.mkdir(parents=True,exist_ok=True);marker.write_bytes(b'preserve')
         # Preserve the inherited display session, but isolate settings and credentials.
         run_build([str(package/'LuXiaoGuan'),'--linux-install','--destination',str(home/'installed'),'--no-menu'],logs,'install',180,env)
@@ -84,7 +88,8 @@ def accept(report_path,variant=None):
     from scripts.release_metadata import metadata_path
     destination=metadata_path(archive,'.release.json');destination.parent.mkdir(parents=True,exist_ok=True)
     destination.write_text(json.dumps(descriptor,indent=2)+'\n',encoding='utf-8')
-    return dict(status='native-release-verified',descriptor=str(destination),publication=False)
+    return dict(status='native-release-verified',descriptor=str(destination),publication=False,
+                variant=variant['name'],mint_compatibility=descriptor['mint_compatibility'])
 
 
 def main():

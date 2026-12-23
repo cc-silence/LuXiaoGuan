@@ -2,7 +2,7 @@
 
 # Release delivery files
 
-The dist root contains application ZIPs and the offline package directories. Linux ZIPs carry a variant tag: `linux_debian-x64` (Debian 12/13, the former plain Linux release) or `linux_mint-x64` (Linux Mint 21/22); each has its own update channel (`linux_debian-x64` / `linux_mint-x64`; the signed payload platform stays `linux-x64` with a signed `variant` field, and legacy `linux-x64` requests map to Debian). See [linux-variants.md](linux-variants.md).
+The dist root contains application ZIPs and the offline package directories. Linux ZIPs carry a variant tag: `linux_debian-x64` (Debian 12/13, the former plain Linux release) or `linux_mint-x64` (Linux Mint 21/22); each has its own update channel (`linux_debian-x64` / `linux_mint-x64`; the signed payload platform stays `linux-x64` with a signed `variant` field, and legacy `linux-x64` requests map to Debian). See [linux-variants.md](linux-variants.md). Publishing a Debian release also switches the legacy GitHub channel asset `linux-x64-stable.json`/`linux-x64-alpha.json` to the same signed Debian manifest (and retires superseded `app-linux-x64-*` releases), so pre-split clients without a proxy keep updating. On Cloudflare, the gateway reads `channel/linux_debian-x64/*.json` and falls back to the pre-split `channel/linux-x64/*.json` keys only while the new keys do not exist yet; once a post-split Debian manifest is published the legacy keys are never read again and need no migration.
 Application publication descriptors and validation reports are stored under
 build/release-metadata/<archive-stem>/. The publisher resolves that location
 first and accepts the old adjacent descriptor location for older releases.
@@ -53,7 +53,7 @@ Application builds use PyInstaller --clean. The application must pass frozen pro
 
 Application and offline publication use the project-isolated publisher identity and a 1,000,000,000 byte peak storage limit. Before upload, count all bucket objects and incoming immutable content. Only verified, unreferenced history can be removed for headroom. Current formal releases are never deleted before replacement verification. Only when ordinary reclamation cannot fit an alpha upload may that same platform's current alpha ZIP be retired first. A durable signed preparation and a confirmed publishing/503 maintenance state must precede retirement; retries resume those exact verified inputs. Formal releases and the other platform remain protected. If retiring this alpha still cannot fit the projected peak, stop before mutation. Unknown channels, changing references or insufficient safe headroom stop publication. Cleanup and upload share a local publisher lock.
 
-After successful public download/signature verification and channel switching, retain exactly one current application ZIP in each of four slots: Windows stable, Windows alpha, Linux stable and Linux alpha; retain only the current offline ZIP and immutable manifest per dependency kind (common/capture). Automatically remove superseded archives and their verified offline manifests even below quota. New publications do not create update blobs/catalogs. Retired incremental content is reclaimed only through the audited manual-delivery migration above. Public package filename contracts must remain compatible with shipped clients: LuXiaoGuan.exe is stable; the Chinese display name is independent. Validate each publication against actual earlier client code, including executable and retired-path allowlists.
+After successful public download/signature verification and channel switching, retain exactly one current application ZIP in each of six slots: Windows stable, Windows alpha, linux_debian stable, linux_debian alpha, linux_mint stable and linux_mint alpha; retain only the current offline ZIP and immutable manifest per dependency kind (common/capture). Automatically remove superseded archives and their verified offline manifests even below quota. New publications do not create update blobs/catalogs. Retired incremental content is reclaimed only through the audited manual-delivery migration above. Public package filename contracts must remain compatible with shipped clients: LuXiaoGuan.exe is stable; the Chinese display name is independent. Validate each publication against actual earlier client code, including executable and retired-path allowlists.
 
 
 ## Publisher transport
@@ -80,7 +80,7 @@ The gateway serves the bridge to old clients and the current regular channel to
 clients sending `X-RouterManager-Update-Mode: full-package`. Testing-code and
 platform restrictions remain enforced. Keep this bridge until the owner confirms
 legacy migration is finished; normal retention and incremental cleanup must not
-delete it. It temporarily adds one protected package to the regular four slots.
+delete it. It temporarily adds one protected package to the regular six slots.
 
 
 Bundled capture scripts and hcx packages are staged under bin/tools, which is

@@ -12,6 +12,7 @@ import zlib
 from modules.app_update_services.catalog import BASELINE, MAX_CATALOG_BYTES
 from modules.app_update_services.linux_catalog import managed_linux_path, validate_entries, MAX_FILES
 from modules.app_update_services.manifest import canonical, version_key
+from modules.app_update_services.release_targets import normalize_linux_variant
 from modules.app_update_services.locations import linked
 from modules.platform_services.local_rename import rename_without_replace
 from modules.platform_services.terminal_library import validate_linux_library
@@ -110,6 +111,7 @@ def inventory(package):
 
 
 def write_baseline(package, version, variant='linux_debian'):
+    variant = normalize_linux_variant(variant)
     version_key(version)
     value = dict(schema=2, product='RouterManager', platform='linux-x64', variant=variant, version=version,
                  resource_revision=0, files=inventory(package), retired=[], migrations=[], history=[])
@@ -133,7 +135,7 @@ def verify_files(package, version, *, entries=None, variant=None):
     value = json.loads(raw)
     if (value.get('schema') != 2 or value.get('product') != 'RouterManager'
             or value.get('platform') != 'linux-x64' or value.get('version') != version
-            or (variant is not None and value.get('variant', 'linux_debian') != variant)
+            or (variant is not None and normalize_linux_variant(value.get('variant')) != variant)
             or value.get('files') != entries):
         raise ValueError('Release baseline differs from package contents or version')
     required = REQUIRED_RUNTIME_FILES
@@ -239,6 +241,7 @@ def verify_builtin_base(path):
 
 
 def seed_assets(root, package, variant='linux_debian'):
+    variant = normalize_linux_variant(variant)
     root = _directory(root); package = _directory(package)
     raw = subprocess.check_output(['git', '-C', str(root), 'ls-files', '-z', '--',
                                    'images', 'themes', 'bin/crack_password.txt', 'bin/openwrt_compatible', 'bin/hcx_compat', 'bin/third_party_licenses', 'tools'], timeout=15)

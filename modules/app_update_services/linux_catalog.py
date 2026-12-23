@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import PurePosixPath
 from .catalog import MAX_CATALOG_BYTES, ROOTS, BASELINE, digest, validate_history
+from .release_targets import normalize_linux_variant, signed_linux_variant
 
 EXECUTABLE = "LuXiaoGuan"
 MAX_FILES = 12000
@@ -105,6 +106,12 @@ def parse_linux_catalog(data, release):
             or catalog.get("version") != release.version
             or catalog.get("resource_revision", 0) != release.resource_revision):
         raise ValueError("Invalid Linux catalog identity")
+    # The catalog variant must agree with the signed manifest variant; a
+    # missing catalog variant is a legacy Debian catalog, and an unknown
+    # value is rejected rather than treated as Debian.
+    if normalize_linux_variant(catalog.get("variant")) != signed_linux_variant(
+            getattr(release, "variant", "")):
+        raise ValueError("Linux catalog variant differs from signed release")
     active = validate_entries(catalog.get("files"))
     retired = catalog.get("retired", [])
     if not isinstance(retired, list) or len(retired) > MAX_FILES:

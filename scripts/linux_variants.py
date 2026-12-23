@@ -55,6 +55,34 @@ def get_variant(name=None):
         ) from None
 
 
+# Archive filename tags; the pre-split linux-x64 tag is a Debian build.
+ARCHIVE_TAGS = {
+    "linux-x64": "linux_debian",
+    "linux_debian-x64": "linux_debian",
+    "linux_mint-x64": "linux_mint",
+}
+
+
+def archive_variant(archive_name):
+    """Variant from an archive filename's exact tag.
+
+    The tag itself contains an underscore (``linux_mint-x64``), so it is
+    matched with boundaries: preceded by ``_`` and followed by ``_`` or
+    the ``.zip`` suffix, exactly once. Substring lookalikes such as
+    ``..._xlinux_mint-x64_...`` or ``..._linux_mint-x64evil...``, and
+    names carrying both variant tags, are rejected instead of guessed.
+    """
+    import re
+    tags = [ARCHIVE_TAGS[tag] for tag in re.findall(
+        r"_(linux_debian-x64|linux_mint-x64|linux-x64)(?=_|\.zip$)",
+        archive_name)]
+    if len(tags) != 1:
+        raise ValueError(
+            "Archive name must carry exactly one Linux variant tag: "
+            + archive_name)
+    return tags[0]
+
+
 def stage_roots(name=None):
     variant = get_variant(name)
     return (variant["stage_root"],) + LEGACY_STAGE_ROOTS.get(variant["name"], ())

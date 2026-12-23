@@ -50,6 +50,29 @@ python scripts/build_linux_release.py --build --variant linux_mint
 python scripts/accept_linux_release.py --variant linux_mint --candidate-report <report.json>
 ```
 
+整包自动更新的运行时准入按变体放行：`linux_debian` 包只在 Debian 12/13
+（私有 Python 3.10.22+ 或 Debian 13 系统 Python 3.13）启用更新，
+`linux_mint` 包只在 Linux Mint 21/22（Mint 构建的系统 Python 3.10.12
+起）启用更新；包变体以包内基线 `variant` 为准，缺失按旧 Debian 包处理，
+写错或基线损坏时更新降级为不可用、不崩启动。内测码/alpha 与正式版走
+同一准入门。
+
+发布时四方对账，任一不一致在切通道前拒绝：发布描述的 `variant`、
+包内基线 `variant`、压缩包文件名的变体标签段（整段匹配，子串不算）、
+包内更新配置 `resources/app-update-channel.json` 清单地址的通道标识。
+描述的 `platform` 只允许 `win-x64`/`linux-x64`，通道标识
+（如 `linux_mint-x64`）不能写进描述。`mint_compatibility` 为
+`linux-mint-22-only` 或未知构建主机的 Mint 包不能发进 Mint 21/22
+共用通道，发布会显式拦截；只有 `linux-mint-21-and-22` 可发布。
+
+旧客户端兼容：Debian 发布时同步把 GitHub 旧通道资产
+`linux-x64-stable.json`/`linux-x64-alpha.json` 切到同一份 Debian
+签名清单，并退役旧 `app-linux-x64-*` 发布；无代理的旧客户端因此
+不断更。Cloudflare 网关优先读新键 `channel/linux_debian-x64/*.json`，
+新键尚不存在时回退读旧键 `channel/linux-x64/*.json`（仅 Debian）；
+新键写入后旧键不再被读、无需迁移。远端共六个槽：Windows、
+linux_debian、linux_mint 各正式版/alpha 一版。
+
 变体定义集中在 `scripts/linux_variants.py`；主机准入在
 `scripts/linux_runtime_check.py`（`--variant`）。CI：
 `.github/workflows/linux_debian-platform.yml` 与

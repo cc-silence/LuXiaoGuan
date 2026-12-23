@@ -22,6 +22,17 @@ def prepared_alpha(record):
     payload, objects = record["payload"], record["objects"]
     release = verify_manifest(manifest.read_bytes(), PUBLIC_KEY,
                               expected_platform=payload_platform(record["platform"]))
+    if payload.get("platform") == "linux-x64":
+        # A resumed alpha must pass the same variant reconciliation as a
+        # fresh prepare(): signed variant, archive tag, bundled baseline
+        # and bundled channel configuration all agree with the channel.
+        from modules.app_update_services.release_targets import signed_linux_variant
+        from scripts.linux_package_validation import verify_archive
+        from scripts.linux_variants import archive_variant
+        variant = signed_linux_variant(payload.get("variant"))
+        if channel_platform(payload) != record["platform"] or archive_variant(archive.name) != variant:
+            raise ValueError("Alpha replacement variant differs from its channel")
+        verify_archive(archive, payload["version"], variant=variant)
     if (release.channel != "alpha" or release.sha256 != payload["sha256"]
             or archive.stat().st_size != release.size or sha256_file(archive) != release.sha256
             or json.loads(manifest.read_bytes())["payload"] != payload):

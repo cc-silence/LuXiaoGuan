@@ -11,7 +11,8 @@ from tests.test_linux_update_catalog import signed,PUBLIC
 from scripts import linux_release_layout as layout
 from scripts.publishing import application as publisher
 from modules.platform_services.linux_update_admission import ADMISSION,NATIVE_MODULES
-from modules.app_update_services.manifest import verify_manifest
+from modules.app_update_services.manifest import verify_manifest, canonical
+from modules.app_update_services.config import default_update_config
 
 
 class LinuxPublishingTests(unittest.TestCase):
@@ -19,7 +20,7 @@ class LinuxPublishingTests(unittest.TestCase):
         fixtures.LinuxReleaseLayoutTests.setUp(self)
         p=self.package/ADMISSION;p.parent.mkdir(exist_ok=True)
         p.write_text(json.dumps(dict(schema=1,platform='linux-x64',protocol=1,native_checks_passed=True,modules=list(NATIVE_MODULES))),encoding='utf-8');p.chmod(0o644)
-        p=self.package/'resources/app-update-channel.json';p.write_bytes(b'{}');p.chmod(0o644)
+        p=self.package/'resources/app-update-channel.json';p.write_bytes(canonical(default_update_config('linux_debian-x64')));p.chmod(0o644)
         self.archive=self.root/('LuXiaoGuan_v'+self.version+'_linux-x64.zip')
         with fixtures.modes():
             layout.write_baseline(self.package,self.version);layout.make_zip(self.package,self.archive,self.version)
@@ -60,7 +61,7 @@ class LinuxPublishingTests(unittest.TestCase):
         def receive(url,destination,*args,**kwargs):
             if destination:events.append('verified-zip');destination.write_bytes(b'archive');return
             return b'signed' if '/manifest' in url else b'{}'
-        with patch('scripts.publishing.storage.ROOT',self.root),patch.object(publisher,'prepare',return_value=(archive,manifest,payload,{})),patch.object(publisher,'ensure_space'),patch.object(publisher,'upload',side_effect=lambda path,key,kind:events.append(key)),patch.object(publisher,'_receive',side_effect=receive),patch.object(publisher,'verify_manifest',return_value=release),patch.object(publisher,'parse_catalog'),patch.object(publisher,'cleanup_retention'),patch.object(publisher,'cleanup_publishing'),patch.object(publisher,'gateway',return_value='https://example.invalid'):
+        with patch('scripts.publishing.storage.ROOT',self.root),patch.object(publisher,'prepare',return_value=(archive,manifest,payload,{})),patch.object(publisher,'ensure_space'),patch.object(publisher,'upload',side_effect=lambda path,key,kind:events.append(key)),patch.object(publisher,'probe_archive',side_effect=lambda url,size:events.append('verified-zip')),patch.object(publisher,'_receive',side_effect=receive),patch.object(publisher,'verify_manifest',return_value=release),patch.object(publisher,'parse_catalog'),patch.object(publisher,'cleanup_retention'),patch.object(publisher,'cleanup_publishing'),patch.object(publisher,'gateway',return_value='https://example.invalid'):
             result=publisher.publish(archive,'fixture')
         self.assertLess(events.index('verified-zip'),events.index('channel/linux_debian-x64/stable.json'))
         self.assertNotIn('channel/stable.json',events)
