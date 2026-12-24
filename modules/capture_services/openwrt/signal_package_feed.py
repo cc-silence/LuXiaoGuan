@@ -27,7 +27,7 @@ from contextvars import ContextVar
 
 from .dependency_http import DownloadHTTPError, StreamingHTTPHandler, StreamingHTTPSHandler, download_cancellation
 from .dependency_resolution import InstalledPackages, resolve_packages
-from .firmware_profile import release_kind, canonical_release, package_directory
+from .firmware_profile import release_kind, canonical_release, package_directory, repository_paths
 from .offline_cleanup import report_cleanup_warning
 from .package_download_diagnostics import AttemptDiagnostics, configuration_lines
 from .package_cache import prepare_cache_directory, checked_cache_target
@@ -193,12 +193,22 @@ def normalize_profile(version, package_arch, package_manager, *, distribution="O
     return DeviceProfile(release, arch, trial)
 
 
-def index_urls(profile):
+def index_urls(profile, target=""):
     """按 feed 与镜像展开 Packages 索引地址；主源优先，归档兜底。"""
     urls = []
-    for feed in _FEEDS:
+    feeds = list(_FEEDS)
+    target = str(target or "").strip().strip("/")
+    if target:
+        parts = target.split("/")
+        if len(parts) != 2 or any(not _SAFE_SEGMENT.fullmatch(part) for part in parts):
+            raise ValueError("设备 target 信息无效，已拒绝读取软件源。")
+        feeds.insert(0, "target")
+    for feed in feeds:
         for mirror in _MIRRORS:
-            for path in package_directory(profile.release, profile.package_arch, feed):
+            paths = (((path + "/targets/" + target + "/packages")
+                      for path in repository_paths(profile.release)) if feed == "target"
+                     else package_directory(profile.release, profile.package_arch, feed))
+            for path in paths:
                 urls.append((feed, f"{mirror}/{path}/Packages"))
     return urls
 
@@ -557,16 +567,17 @@ def _check_cancel(cancel_event):
 
 
 @download_session()
-def fetch_index(profile, fetch=fetch_bytes, cancel_event=None, *, feeds=_FEEDS, require_complete=False):
+def fetch_index(profile, fetch=fetch_bytes, cancel_event=None, *, feeds=_FEEDS, require_complete=False, target=""):
     """按指定 feed 合并索引；严格模式不把源读取失败当作没有软件包。"""
     merged = {}
-    if not feeds or any(feed not in _FEEDS for feed in feeds):
+    allowed_feeds = _FEEDS + (("target",) if target else ())
+    if not feeds or any(feed not in allowed_feeds for feed in feeds):
         raise ValueError("软件源类别无效。")
     for position, feed in enumerate(feeds, start=1):
         _download_message(f"正在读取软件源目录（{position}/{len(feeds)}，{feed}）…")
         loaded = False
         errors = []
-        for url in (url for name, url in index_urls(profile) if name == feed):
+        for url in (url for name, url in index_urls(profile, target) if name == feed):
             _check_cancel(cancel_event)
             try:
                 raw = fetch_package_index(url, fetch, timeout=60, cancel_event=cancel_event,
@@ -687,7 +698,9 @@ def _download_profile_packages(profile, installed, cache_dir, fetch, cancel_even
     tell = message or (lambda _text, _level: None)
     tell("正在解析软件源…", "info")
     # require_complete：任一 feed 读失败就带真实原因报错，避免后续把它误报成“缺某个依赖包”。
-    index = fetch_index(profile, fetch, cancel_event, require_complete=True)
+    feeds = (("target",) + _FEEDS) if target else _FEEDS
+    index = fetch_index(profile, fetch, cancel_event, feeds=feeds,
+                        require_complete=True, target=target)
     requested=[package for package in wanted if package not in installed]
     from .optional_package_availability import ensure_optional_web_entries
     if getattr(profile, "compatibility_trial", "") != "kwrt":

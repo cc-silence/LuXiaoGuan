@@ -233,12 +233,14 @@ class RouterSignalManager:
                     profile,
                     lambda name, command, timeout: self._execute(name, command, timeout, cancel_event),
                     installed, cache_dir or default_cache_dir(), cancel_event=cancel_event,
-                    message=message, version_check=version_check)
+                    message=message, version_check=version_check,
+                    target=getattr(device, "target", ""))
             else:
                 paths = download_profile_packages(
                     profile, installed,
                     cache_dir or default_cache_dir(), cancel_event=cancel_event,
                     message=message, version_check=version_check,
+                    target=getattr(device, "target", ""),
                 )
         except ValueError as exc:
             raise SignalError("environment", str(exc)) from None

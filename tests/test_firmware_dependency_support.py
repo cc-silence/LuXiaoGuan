@@ -23,6 +23,30 @@ from modules.capture_services.openwrt.candidate_installer import install_local_c
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_opkg_target_feed_is_included_for_exact_device_target(self):
+        profile = normalize_profile("23.05.0", "mipsel_24kc", "opkg")
+        urls = index_urls(profile, "ramips/mt7620")
+        target_urls = [url for feed, url in urls if feed == "target"]
+        self.assertTrue(target_urls)
+        self.assertTrue(all("/releases/23.05.0/targets/ramips/mt7620/packages/Packages" in url
+                            for url in target_urls))
+        with self.assertRaises(ValueError):
+            index_urls(profile, "../../evil")
+
+    def test_target_index_is_loaded_and_merged_with_complete_official_feeds(self):
+        profile = normalize_profile("23.05.0", "mipsel_24kc", "opkg")
+        raw = ("Package: block-mount\nVersion: 1\nFilename: block-mount.ipk\n"
+               "SHA256sum: " + "a" * 64 + "\nSize: 1\n\n").encode()
+        requested = []
+        def fetch(url, **_):
+            requested.append(url)
+            return gzip.compress(raw)
+        index = fetch_index(profile, fetch, feeds=("target",), require_complete=True,
+                            target="ramips/mt7620")
+        self.assertIn("block-mount", index)
+        self.assertTrue(all("/targets/ramips/mt7620/packages/Packages.gz" in url
+                            for url in requested))
+
     def test_online_addresses_for_both_package_managers(self):
         for version in ("23.05.0-rc2", "24.10-SNAPSHOT", "SNAPSHOT", "24.10.8"):
             with self.subTest(version=version):
