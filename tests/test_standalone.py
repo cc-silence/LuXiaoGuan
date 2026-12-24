@@ -71,10 +71,16 @@ class StandaloneTests(unittest.TestCase):
         self.assertEqual([btn.property("navigationLabel") for btn, _icon in nav_buttons.values()],
                          ["路由器登录", "常用设置", "信号管理", "文件管理", "路由器终端", "自动抓包", "常规抓包"])
         theme=os.environ.get('ROUTERMANAGER_TEST_THEME','dark.qss')
-        pages = [container.login_page, container.dependency_page, container.common_page,
-                 container.signal_page, container.files_page, container.terminal_page,
-                 container.auto_capture_page, container.capture_page]
-        for page in pages:
+        def pages():
+            # Linux may reclaim an idle hidden capture view during an
+            # appearance change. Resolve the current page objects each time
+            # instead of retaining a deleted Qt wrapper.
+            return [container.login_page, container.dependency_page,
+                    container.common_page, container.signal_page,
+                    container.files_page, container.terminal_page,
+                    container.auto_capture_page, container.capture_page]
+
+        for page in pages():
             self.assertIsNotNone(page)
         self.assertNotIn("settings", container._page_indices)
         self.window.hide()
@@ -83,7 +89,7 @@ class StandaloneTests(unittest.TestCase):
             APP.processEvents()
             self.assertEqual(self.window.packet_capture_page.scale_manager.global_scale,scale)
             from modules.ui_scale_manager import UiScaleManager
-            for page in pages:
+            for page in pages():
                 self.assertEqual(UiScaleManager.for_widget(page).global_scale,scale)
         tabs.setCurrentIndex(0);self.window.show();APP.processEvents()
         if os.environ.get('ROUTERMANAGER_CAPTURE_PREVIEW') == '1':

@@ -6,7 +6,8 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal, QUrl
-from PySide6.QtNetwork import QNetworkAccessManager, QNetworkProxy, QNetworkRequest, QNetworkReply
+from PySide6.QtNetwork import (QNetworkAccessManager, QNetworkProxy,
+                               QNetworkRequest, QNetworkReply, QSslSocket)
 from .manifest import MAX_MANIFEST_BYTES, https_url, verify_manifest, version_key
 from .trust import PUBLIC_KEY
 from modules.platform_services.app_update_support import package_unavailable_reason, require_package_platform
@@ -56,6 +57,8 @@ class UpdateChecker(QObject):
         self._channel_platform = ""
         self._github_channel = ""
         self._github_alpha_candidate = None
+        self._requests_mode = False
+        self._requests_transport = None
         self._deadline = QTimer(self)
         self._deadline.setSingleShot(True)
         self._deadline.timeout.connect(self._timeout)
@@ -152,7 +155,17 @@ class UpdateChecker(QObject):
                 self._channels = list(allowed_channels(None, "proxy" if mode != "direct" else "direct"))
             if not self._channels:
                 raise ValueError("\u672a\u914d\u7f6e\u53ef\u7528\u7684\u4ee3\u7406\u3002")
-            self._ssl_configuration = qt_configuration()
+            # Mint 21/22 ships OpenSSL 3, while the pinned Qt 6.3.2 Linux
+            # plugin may be built for OpenSSL 1.x. Keep the original Qt path
+            # unless Qt explicitly reports that its TLS backend is unusable.
+            from modules.platform_services.runtime import is_linux
+            self._requests_mode = (
+                package_platform == "linux-x64"
+                and self._linux_variant == "linux_mint"
+                and is_linux()
+                and not QSslSocket.supportsSsl()
+            )
+            self._ssl_configuration = None if self._requests_mode else qt_configuration()
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             record("check_configuration_failed", error_type=type(exc).__name__, chain=exception_chain(exc))
             from .failure_codes import failure_text
@@ -202,6 +215,9 @@ class UpdateChecker(QObject):
         self._request_started_at = time.monotonic()
         record("request_started", stage=self._stage, route=getattr(self,"_route_name","unknown"), host=endpoint_host(self._url),
                route_id=route_identity(getattr(self,"_route_proxy_url","")), deadline_s=self.TIMEOUT_MS/1000)
+        if self._requests_mode:
+            self._request_with_requests()
+            return
         request = QNetworkRequest(QUrl(self._url))
         request.setRawHeader(b"User-Agent", ("RouterManager/" + self.current_version).encode("ascii"))
         request.setRawHeader(b"Accept", b"application/json")
@@ -220,6 +236,36 @@ class UpdateChecker(QObject):
         self._reply.readyRead.connect(self._read)
         self._reply.finished.connect(self._received)
         self._reply.sslErrors.connect(self._ssl_errors)
+
+    def _request_with_requests(self):
+        from .requests_manifest_transport import RequestsManifestTransport
+        headers = {
+            "User-Agent": "RouterManager/" + self.current_version,
+            "Accept": "application/json",
+            "Cache-Control": "no-cache",
+            "X-RouterManager-Update-Mode": "full-package",
+        }
+        if self._stage == "manifest" and self.test_code and getattr(self, "_source", "legacy") != "github":
+            headers["X-RouterManager-Test-Code"] = self.test_code
+        limit = self._candidate.catalog_size if self._stage == "catalog" else MAX_MANIFEST_BYTES
+        transport = RequestsManifestTransport(
+            url=self._url,
+            proxy_url=getattr(self, "_route_proxy_url", ""),
+            headers=headers,
+            limit=limit,
+            timeout=self.TIMEOUT_MS / 1000,
+            parent=self,
+        )
+        self._requests_transport = transport
+        transport.finished.connect(self._requests_reply_ready)
+        transport.start()
+
+    def _requests_reply_ready(self, reply):
+        self._requests_transport = None
+        if self._stopped:
+            return
+        self._reply = reply
+        self._received()
 
     def _ssl_errors(self, errors):
         record("tls_failed", stage=self._stage, route=getattr(self,"_route_name","unknown"),
@@ -364,12 +410,20 @@ class UpdateChecker(QObject):
 
     def _release(self):
         self._deadline.stop()
+        if self._requests_transport is not None:
+            transport, self._requests_transport = self._requests_transport, None
+            transport.cancel()
+            transport.deleteLater()
         if self._reply is not None:
             reply, self._reply = self._reply, None
-            reply.readyRead.disconnect(self._read)
-            reply.finished.disconnect(self._received)
-            reply.abort()
-            reply.deleteLater()
+            if getattr(reply, "_requests_reply", False):
+                reply.abort()
+                reply.deleteLater()
+            else:
+                reply.readyRead.disconnect(self._read)
+                reply.finished.disconnect(self._received)
+                reply.abort()
+                reply.deleteLater()
         if self._manager is not None:
             self._manager.deleteLater()
             self._manager = None
