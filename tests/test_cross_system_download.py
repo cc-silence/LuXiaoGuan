@@ -80,6 +80,21 @@ class CrossSystemPageTests(unittest.TestCase):
         page.presenter.close()
         page.deleteLater()
 
+    def test_download_progress_updates_card_fields_and_percentage(self):
+        page = CrossSystemDownloadPage("windows")
+        presenter = page.presenter
+        item = presenter.items["linux-mint"]
+        item["state"] = "downloading"
+        presenter._progress("linux-mint", 25, 100)
+        APP.processEvents()
+        card = page.cards["linux-mint"]
+        self.assertEqual(item["download_completed"], 25)
+        self.assertEqual(item["download_total"], 100)
+        self.assertEqual(item["download_speed_bps"], item["speed"])
+        self.assertIn("25%", card.progress_label.text())
+        presenter.close()
+        page.deleteLater()
+
 
 class FileOnlyDownloadTests(unittest.TestCase):
     def test_download_hashes_and_places_file_without_installer(self):

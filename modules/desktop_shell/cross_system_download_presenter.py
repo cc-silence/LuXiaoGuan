@@ -151,7 +151,9 @@ class CrossSystemDownloadPresenter(QObject):
         worker.progress.connect(lambda key, done, total: self._progress(key, done, total), Qt.QueuedConnection)
         worker.finishedPath.connect(self._downloaded, Qt.QueuedConnection)
         self.workers[system] = worker
-        item["state"] = "downloading"
+        item.update(state="downloading", progress=(0, 0), speed=0.0, speed_at=time.monotonic(),
+                    speed_done=0, download_completed=0, download_total=0,
+                    download_speed_bps=0.0)
         worker.start()
         self.changed.emit()
         self.activityChanged.emit()
@@ -167,6 +169,8 @@ class CrossSystemDownloadPresenter(QObject):
             item["speed"] = max(0.0, (done - item["speed_done"]) / elapsed)
             item["speed_at"], item["speed_done"] = now, done
         item["progress"] = (done, total)
+        item.update(download_completed=done, download_total=total,
+                    download_speed_bps=item["speed"])
         self.changed.emit()
         self.activityChanged.emit()
 
