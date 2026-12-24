@@ -19,7 +19,12 @@ def _collection():
             if collection.collection_path == SESSION_COLLECTION:
                 raise CredentialError("unavailable")
             if collection.is_locked():
-                raise CredentialError("locked")
+                # SecretStorage executes the Secret Service prompt through D-Bus.
+                # The prompt belongs to the desktop keyring, never to this app.
+                if collection.unlock():
+                    raise CredentialError("unlock_cancelled")
+                if collection.is_locked():
+                    raise CredentialError("locked")
             session = open_session(connection)
             if not session.encrypted:
                 raise CredentialError("unencrypted")
@@ -41,7 +46,10 @@ def _matches(collection, attributes):
         if any(actual.get(key) != value for key, value in attributes.items()):
             raise CredentialError("verification")
         if item.is_locked():
-            raise CredentialError("locked")
+            if item.unlock():
+                raise CredentialError("unlock_cancelled")
+            if item.is_locked():
+                raise CredentialError("locked")
         items.append(item)
     return items
 

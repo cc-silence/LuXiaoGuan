@@ -23,13 +23,19 @@ def request(operation="read", target=TARGET, password=""):
 @contextmanager
 def secret_service(locked=False, encrypted=True):
     items = []
+    state = {"locked": locked}
+    def unlock():
+        state["locked"] = False
+        return False
     collection = NS(collection_path="/org/freedesktop/secrets/collection/login",
-                    is_locked=Mock(return_value=locked), unlock=Mock())
+                    is_locked=Mock(side_effect=lambda: state["locked"]),
+                    unlock=Mock(side_effect=unlock))
     def item(target, secret, application="RouterManager"):
         result = NS()
         result.attributes = dict(application=application, target=target)
         result.get_attributes = Mock(side_effect=lambda: dict(result.attributes))
         result.is_locked = Mock(return_value=False)
+        result.unlock = Mock(return_value=False)
         result.get_secret = Mock(return_value=secret)
         result.delete = Mock(side_effect=lambda: items.remove(result))
         items.append(result)
@@ -77,15 +83,43 @@ class LinuxCredentialBackendTests(unittest.TestCase):
                 linux.perform(request("write", password=SECRET))
         self.assertEqual(caught.exception.code, "missing_dependency")
 
-    def test_locked_and_unencrypted_keyrings_never_receive_secret(self):
-        for locked, encrypted, code in ((True, True, "locked"), (False, False, "unencrypted")):
-            with self.subTest(code=code), secret_service(locked, encrypted) as store:
-                with self.assertRaises(credentials.CredentialError) as caught:
-                    linux.perform(request("write", password=SECRET))
-                self.assertEqual(caught.exception.code, code)
-                store.collection.create_item.assert_not_called()
-                store.collection.unlock.assert_not_called()
-                store.connection.close.assert_called_once()
+    def test_locked_keyring_shows_secret_service_prompt_then_saves(self):
+        with secret_service(locked=True) as store:
+            self.assertTrue(linux.perform(request("write", password=SECRET)))
+            store.collection.unlock.assert_called_once_with()
+            store.collection.create_item.assert_called_once()
+            store.connection.close.assert_called_once()
+
+    def test_cancelled_unlock_never_saves_secret(self):
+        with secret_service(locked=True) as store:
+            store.collection.unlock.side_effect = lambda: True
+            with self.assertRaises(credentials.CredentialError) as caught:
+                linux.perform(request("write", password=SECRET))
+            self.assertEqual(caught.exception.code, "unlock_cancelled")
+            store.collection.create_item.assert_not_called()
+            store.connection.close.assert_called_once()
+
+    def test_individually_locked_item_uses_the_system_prompt(self):
+        with secret_service() as store:
+            value = store.item(TARGET, SECRET.encode())
+            value.is_locked.side_effect = [True, False]
+            self.assertEqual(linux.perform(request()), SECRET)
+            value.unlock.assert_called_once_with()
+
+    def test_still_locked_and_unencrypted_keyrings_never_receive_secret(self):
+        with secret_service(locked=True) as store:
+            store.collection.unlock.side_effect = lambda: False
+            with self.assertRaises(credentials.CredentialError) as caught:
+                linux.perform(request("write", password=SECRET))
+            self.assertEqual(caught.exception.code, "locked")
+            store.collection.unlock.assert_called_once_with()
+            store.collection.create_item.assert_not_called()
+        with secret_service(encrypted=False) as store:
+            with self.assertRaises(credentials.CredentialError) as caught:
+                linux.perform(request("write", password=SECRET))
+            self.assertEqual(caught.exception.code, "unencrypted")
+            store.collection.unlock.assert_not_called()
+            store.collection.create_item.assert_not_called()
 
     def test_no_session_collection_or_raw_exception_fallback(self):
         with secret_service() as store:
@@ -150,7 +184,7 @@ class CredentialTransportTests(unittest.TestCase):
             self.assertTrue(credentials._linux_request("write", TARGET, "root", SECRET))
         self.assertNotIn(SECRET, repr(run.call_args.args))
         self.assertIn(SECRET.encode(), run.call_args.kwargs["input"])
-        self.assertEqual(run.call_args.kwargs["timeout"], 10)
+        self.assertEqual(run.call_args.kwargs["timeout"], 120)
         self.assertEqual(run.call_args.kwargs["stderr"], subprocess.DEVNULL)
 
     def test_timeout_and_invalid_reply_never_expose_secret(self):

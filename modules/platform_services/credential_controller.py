@@ -17,7 +17,7 @@ class _Request:
 class CredentialController(QObject):
     activityChanged = Signal()
 
-    def __init__(self, parent=None, *, timeout_ms=10000, command=None):
+    def __init__(self, parent=None, *, timeout_ms=120000, command=None):
         super().__init__(parent)
         self._command = command or worker_command
         self._queue = deque()

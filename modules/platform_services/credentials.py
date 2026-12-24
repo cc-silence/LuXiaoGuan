@@ -9,7 +9,8 @@ MAX_BYTES = 65536
 ERRORS = {
     "missing_dependency": "Linux secure storage dependencies are not installed.",
     "unavailable": "The desktop Secret Service or its default persistent keyring is unavailable.",
-    "locked": "Unlock the desktop keyring before saving or reading this password.",
+    "locked": "系统密钥环仍处于锁定状态，密码未能读取或保存。",
+    "unlock_cancelled": "已取消系统密钥环解锁，密码未能读取或保存。",
     "ambiguous": "Multiple matching credentials require inspection in the system keyring.",
     "unencrypted": "The keyring did not establish an encrypted Secret Service session.",
     "invalid": "Invalid credential request.",
@@ -60,7 +61,7 @@ def _linux_request(operation, target, username="", password=""):
         raise CredentialError("invalid")
     try:
         result = subprocess.run(worker_command(), input=data, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, timeout=10)
+                                stderr=subprocess.DEVNULL, timeout=120)
     except subprocess.TimeoutExpired:
         raise CredentialError("timeout") from None
     except OSError:
