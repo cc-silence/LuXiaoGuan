@@ -1,6 +1,7 @@
 """Settings page for manually downloading another platform's latest package."""
 from types import SimpleNamespace
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from modules.desktop_shell.cross_system_download_presenter import CrossSystemDownloadPresenter
@@ -26,8 +27,9 @@ class CrossSystemDownloadPage(QWidget):
             spec = SimpleNamespace(key=system, display_name=system, repo_url="")
             card = CrackerAppCard(spec, self.presenter, container, simple_mode=True)
             self.cards[system] = card
-            row.addWidget(card, 1)
-        layout.addLayout(row, 1)
+            row.addWidget(card, 1, Qt.AlignTop)
+        layout.addLayout(row)
+        layout.addStretch()
         self.presenter.changed.connect(self.refresh)
 
     def refresh(self):
