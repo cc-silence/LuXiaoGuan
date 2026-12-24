@@ -23,7 +23,9 @@ from modules.common_widgets.combo_box import CommonComboBox
 from modules.common_widgets.rounded_progress_bar import RoundedProgressBar
 from modules.cracker_update_services import (
     CRACKER_APPS,
+    asset_platform,
     filter_releases_by_platform,
+    normalize_release_platform,
     release_platform,
     select_default_asset,
     user_desktop_dir,
@@ -101,15 +103,18 @@ class CrackerAppCard(QFrame):
         title_row.addWidget(self.title_label)
         self.platform_label = create_hint_label("\u7cfb\u7edf\u7248\u672c\uff1a", self, word_wrap=False)
         self.platform_label.setVisible(False)
-        title_row.addWidget(self.platform_label)
         self.platform_combo = CommonComboBox(self)
-        self.platform_combo.addItem("Windows", "windows")
-        self.platform_combo.addItem("Linux", "linux")
-        default_platform = "linux" if sys.platform.startswith("linux") else "windows"
+        if spec.key == "wikey":
+            for platform in ("windows", "linux-mint", "linux-debian"):
+                self.platform_combo.addItem(platform, platform)
+            default_platform = "linux-debian" if sys.platform.startswith("linux") else "windows"
+        else:
+            self.platform_combo.addItem("Windows", "windows")
+            self.platform_combo.addItem("Linux", "linux")
+            default_platform = "linux" if sys.platform.startswith("linux") else "windows"
         self.platform_combo.setCurrentIndex(max(0, self.platform_combo.findData(default_platform)))
         self.platform_combo.currentIndexChanged.connect(self.refresh)
         self.platform_combo.setVisible(False)
-        title_row.addWidget(self.platform_combo)
         title_row.addStretch()
         layout.addLayout(title_row)
 
@@ -136,6 +141,7 @@ class CrackerAppCard(QFrame):
         self.download_button = create_settings_button("\u4e0b\u8f7d\u8f6f\u4ef6", self, "success")
         self.open_folder_button = create_settings_button("\u6253\u5f00\u6587\u4ef6\u5939", self, "secondary")
         self.copy_link_button = create_settings_button("\u590d\u5236\u94fe\u63a5", self, "secondary")
+        self.check_button.installEventFilter(self)
 
         self.check_button.clicked.connect(self._check)
         self.download_button.clicked.connect(self._download)
@@ -151,6 +157,8 @@ class CrackerAppCard(QFrame):
             btn.setAutoDefault(False)
             btn.setDefault(False)
             btn_row.addWidget(btn)
+        btn_row.addWidget(self.platform_label)
+        btn_row.addWidget(self.platform_combo)
         btn_row.addStretch()
         layout.addLayout(btn_row)
 
@@ -260,7 +268,9 @@ class CrackerAppCard(QFrame):
         combo_style += "QComboBox { min-height: 0px; padding-top: 0px; padding-bottom: 0px; }"
         if self.platform_combo.styleSheet() != combo_style:
             self.platform_combo.setStyleSheet(combo_style)
-        self.platform_combo.setFixedHeight(self.title_label.sizeHint().height())
+        self.platform_combo.setFixedHeight(max(
+            self.check_button.sizeHint().height(), self.check_button.minimumHeight()
+        ))
 
     def showEvent(self, event):
         self._apply_theme_styles()
@@ -271,6 +281,13 @@ class CrackerAppCard(QFrame):
         if event.type() == QEvent.StyleChange and hasattr(self, "progress_bar"):
             self._apply_theme_styles()
 
+    def eventFilter(self, watched, event):
+        if watched is self.check_button and event.type() == QEvent.Resize:
+            height = event.size().height()
+            if height > 0 and self.platform_combo.height() != height:
+                self.platform_combo.setFixedHeight(height)
+        return super().eventFilter(watched, event)
+
     def _item(self) -> dict:
         if self.presenter is None:
             return {}
@@ -278,6 +295,9 @@ class CrackerAppCard(QFrame):
 
     def _filtered_releases(self):
         releases = self._item().get("releases") or []
+        if self.spec.key == "wikey":
+            platform = normalize_release_platform(self.platform_combo.currentData() or "windows")
+            return filter_releases_by_platform(releases, platform)
         available = {release_platform(r) for r in releases}
         if len(available) > 1:
             platform = self.platform_combo.currentData() or "windows"
@@ -289,14 +309,22 @@ class CrackerAppCard(QFrame):
         filtered = self._filtered_releases()
         if filtered:
             return filtered[0]
+        if self.spec.key == "wikey":
+            return None
         return self._item().get("latest")
 
     def _selected_asset(self):
+        latest = self._active_latest()
+        if latest is None:
+            return None
+        platform = release_platform(latest)
         data = self.asset_combo.currentData()
         if data is not None:
-            return data
-        latest = self._active_latest()
-        return select_default_asset(latest) if latest is not None else None
+            return data if asset_platform(data) == platform else None
+        if latest.assets and not any(asset_platform(asset) == platform for asset in latest.assets):
+            return None
+        fallback = select_default_asset(latest)
+        return fallback if fallback is not None and asset_platform(fallback) == platform else None
 
     def _check(self):
         if self.presenter is not None:
@@ -386,10 +414,16 @@ class CrackerAppCard(QFrame):
         available_platforms = {release_platform(r) for r in releases}
         has_multi_platform = len(available_platforms) > 1
         downloading = state == "downloading"
-        if has_multi_platform and not downloading:
+        if not downloading and (has_multi_platform or self.spec.key == "wikey"):
             preferred = item.pop("preferred_platform", None)
             if preferred:
-                idx = self.platform_combo.findData(preferred)
+                normalized = normalize_release_platform(preferred)
+                combo_platform = (
+                    "linux"
+                    if self.spec.key != "wikey" and normalized in {"linux-mint", "linux-debian"}
+                    else normalized
+                )
+                idx = self.platform_combo.findData(combo_platform)
                 if idx >= 0 and idx != self.platform_combo.currentIndex():
                     self.platform_combo.blockSignals(True)
                     self.platform_combo.setCurrentIndex(idx)
@@ -399,12 +433,19 @@ class CrackerAppCard(QFrame):
         checking_any = bool(self.presenter and self.presenter.is_checking())
         busy = checking_any or downloading
 
-        self.platform_label.setVisible(has_multi_platform)
-        self.platform_combo.setVisible(has_multi_platform)
+        show_platform_selector = self.spec.key == "wikey" or has_multi_platform
+        self.platform_label.setVisible(show_platform_selector)
+        self.platform_combo.setVisible(show_platform_selector)
         self.platform_combo.setEnabled(not downloading)
 
         self.version_label.setText(
-            f"\u6700\u65b0\u7248\u672c\uff1a{latest.tag}" if latest is not None else "\u6700\u65b0\u7248\u672c\uff1a\u5c1a\u672a\u83b7\u53d6"
+            f"\u6700\u65b0\u7248\u672c\uff1a{latest.tag}"
+            if latest is not None
+            else (
+                "\u6700\u65b0\u7248\u672c\uff1a\u6682\u65e0\u8be5\u7cfb\u7edf\u7248\u672c"
+                if self.spec.key == "wikey" and state in {"ready", "empty", "downloaded"}
+                else "\u6700\u65b0\u7248\u672c\uff1a\u5c1a\u672a\u83b7\u53d6"
+            )
         )
         status_map = {
             "idle": "\u5c1a\u672a\u68c0\u67e5\u66f4\u65b0\u3002",
@@ -416,7 +457,10 @@ class CrackerAppCard(QFrame):
             "downloaded": f"\u5df2\u4e0b\u8f7d\u5230\uff1a{item.get('downloaded_path', '')}",
             "error": item.get("error") or "\u68c0\u67e5\u6216\u4e0b\u8f7d\u5931\u8d25\u3002",
         }
-        self.status_label.setText(status_map.get(state, ""))
+        status_text = status_map.get(state, "")
+        if self.spec.key == "wikey" and latest is None and state in {"ready", "empty", "downloaded"}:
+            status_text = "\u6682\u65e0\u8be5\u7cfb\u7edf\u7248\u672c\u3002"
+        self.status_label.setText(status_text)
         last_checked = item.get("last_checked") or ""
         self.checked_label.setText(f"\u6700\u8fd1\u68c0\u67e5\uff1a{last_checked}" if last_checked else "")
         self.checked_label.setVisible(bool(last_checked))
@@ -426,10 +470,11 @@ class CrackerAppCard(QFrame):
             self._assets_key = assets_key
             self.asset_combo.clear()
             if latest is not None:
-                default_asset = select_default_asset(latest)
-                for asset in latest.assets:
+                matching_assets = [asset for asset in latest.assets if asset_platform(asset) == release_platform(latest)]
+                for asset in matching_assets:
                     size_mb = f" ({asset.size / 1024 / 1024:.1f} MB)" if asset.size else ""
                     self.asset_combo.addItem(f"{asset.name}{size_mb}", asset)
+                default_asset = select_default_asset(latest) if matching_assets or not latest.assets else None
                 if not latest.assets and default_asset is not None:
                     self.asset_combo.addItem(default_asset.name, default_asset)
                 if default_asset is not None:

@@ -14,6 +14,7 @@ from modules.cracker_update_services import (
     get_cracker_app,
     load_notified_tags,
     mark_tags_notified,
+    normalize_release_platform,
     release_platform,
 )
 
@@ -178,8 +179,8 @@ class CrackerUpdatePresenter(QObject):
                 item["error"] = ""
                 item["last_checked"] = stamp
                 item["state"] = "ready" if item["latest"] is not None else "empty"
-                if item["latest"] is not None and key not in self._download_workers:
-                    cleanup_stale_partial_download(key, current_tag=item["latest"].tag)
+                # The global latest may belong to another platform. Defer stale
+                # cleanup until the downloader has the selected asset's tag/URL.
             else:
                 item["error"] = str(payload)
                 item["state"] = "error"
@@ -202,16 +203,8 @@ class CrackerUpdatePresenter(QObject):
             releases = self.items[spec.key].get("releases") or []
             if not releases:
                 latest = self.items[spec.key].get("latest")
-                if latest is not None and latest.tag and notified.get(spec.key) != latest.tag:
-                    pending.append((spec, latest, spec.key))
-                continue
-            platforms = {release_platform(r) for r in releases}
-            if len(platforms) <= 1:
-                rel = releases[0]
-                if rel.tag and notified.get(spec.key) != rel.tag:
-                    pending.append((spec, rel, spec.key))
-                continue
-            for platform in ("windows", "linux"):
+                releases = [latest] if latest is not None else []
+            for platform in ("windows", "linux-mint", "linux-debian"):
                 plat_releases = filter_releases_by_platform(releases, platform)
                 if not plat_releases:
                     continue
@@ -219,8 +212,16 @@ class CrackerUpdatePresenter(QObject):
                 if not rel.tag:
                     continue
                 notify_key = f"{spec.key}:{platform}"
-                already = notified.get(notify_key) == rel.tag or (
-                    platform == "windows" and notified.get(spec.key) == rel.tag
+                prefix = f"{spec.key}:"
+                already = any(
+                    saved_tag == rel.tag and (
+                        (saved_key == spec.key and platform == "windows")
+                        or (
+                            saved_key.startswith(prefix)
+                            and normalize_release_platform(saved_key[len(prefix):]) == platform
+                        )
+                    )
+                    for saved_key, saved_tag in notified.items()
                 )
                 if not already:
                     pending.append((spec, rel, notify_key))
@@ -299,8 +300,16 @@ class CrackerUpdatePresenter(QObject):
         url = asset_or_url.url if hasattr(asset_or_url, "url") else str(asset_or_url)
         expected_size = int(getattr(asset_or_url, "size", 0) or 0)
         item = self.items[app_key]
-        latest = item.get("latest")
-        tag = tag or (latest.tag if latest is not None else "")
+        if not tag:
+            # Match the requested URL, not the global latest from another platform.
+            releases = item.get("releases") or []
+            latest = item.get("latest")
+            if latest is not None and latest not in releases:
+                releases = [*releases, latest]
+            tag = next((
+                rel.tag for rel in releases
+                if any(asset.url == url for asset in rel.assets) or rel.zipball_url == url
+            ), "")
         resuming = (
             item.get("state") == "paused"
             and isinstance(item.get("download_task"), dict)
@@ -359,7 +368,7 @@ class CrackerUpdatePresenter(QObject):
         from modules.cracker_update_services import ReleaseAsset
 
         asset = ReleaseAsset(name="", url=task["url"], size=int(task.get("expected_size") or 0))
-        return self.start_download(app_key, asset, task["destination"])
+        return self.start_download(app_key, asset, task["destination"], tag=task.get("tag") or "")
 
     def cancel_download(self, app_key: str):
         worker = self._download_workers.get(app_key)

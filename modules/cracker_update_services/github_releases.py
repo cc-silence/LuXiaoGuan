@@ -99,28 +99,54 @@ def parse_releases_payload(items) -> list[GitHubRelease]:
     return stable if stable else parsed
 
 
-def release_platform(release: GitHubRelease) -> str:
-    """Detect target platform ('linux' or 'windows') from release metadata."""
-    if "linux" in release.tag.lower() or "linux" in release.name.lower():
-        return "linux"
-    if any("linux" in asset.name.lower() for asset in release.assets):
-        return "linux"
+def normalize_release_platform(platform: str) -> str:
+    """Normalize saved platform values; unknown values safely default to Windows."""
+    value = str(platform or "").strip().lower().replace("_", "-")
+    if value == "linux-mint":
+        return "linux-mint"
+    if value in ("linux", "linux-debian"):
+        return "linux-debian"
     return "windows"
+
+
+def asset_platform(asset: ReleaseAsset | str) -> str:
+    """Detect an asset's platform from its name, including legacy Linux names."""
+    name = str(getattr(asset, "name", asset) or "").lower().replace("_", "-")
+    if "linux-mint" in name:
+        return "linux-mint"
+    if "linux" in name or "debian" in name:
+        return "linux-debian"
+    return "windows"
+
+
+def release_platform(release: GitHubRelease) -> str:
+    """Detect one of three platforms, preferring explicit release tag prefixes."""
+    tag = release.tag.lower()
+    if tag.startswith(("linux-mint-", "linux_mint")):
+        return "linux-mint"
+    if tag.startswith(("linux-debian-", "linux_debian", "linux-v", "linux-", "linux_")):
+        return "linux-debian"
+    if tag.startswith("v"):
+        return "windows"
+    return asset_platform(" ".join([release.name, *(asset.name for asset in release.assets)]))
 
 
 def filter_releases_by_platform(releases: list[GitHubRelease], platform: str) -> list[GitHubRelease]:
     """Return releases matching the requested platform."""
+    platform = normalize_release_platform(platform)
     return [r for r in releases if release_platform(r) == platform]
 
 
 def select_default_asset(release: GitHubRelease) -> ReleaseAsset | None:
-    """Prefer archive/installer assets; fall back to first asset or source zipball."""
+    """Prefer matching-platform assets, then preserve archive/installer fallback order."""
     if release.assets:
+        platform = release_platform(release)
+        assets = tuple(a for a in release.assets if asset_platform(a) == platform) or release.assets
         for suffix in ARCHIVE_SUFFIXES:
-            for asset in release.assets:
+            for asset in assets:
                 if asset.name.lower().endswith(suffix):
                     return asset
-        return release.assets[0]
+        return assets[0]
     if release.zipball_url:
         safe_tag = release.tag.replace("/", "_") or "release"
         return ReleaseAsset(name=f"{safe_tag}.zip", url=release.zipball_url, size=0)
