@@ -161,6 +161,15 @@ class NetworkTests(unittest.TestCase):
         self.checker.current_version = "2.0.9_alpha"
         self.assertIsNone(self.run_check()[0][1])
 
+    def test_explicit_target_platform_checks_release_without_local_version_admission(self):
+        self.checker.deleteLater()
+        self.checker = UpdateChecker(PAYLOAD["version"], self.config, public_key=PUBLIC,
+                                     target_platform="win-x64")
+        self.checker.test_code = "fixture-code"
+        result = self.run_check()
+        self.assertEqual(result[0][0], "ok")
+        self.assertEqual(result[0][1].platform, "win-x64")
+
     def test_invalid_signature_and_http_denial(self):
         for path in ("/bad", "/denied"):
             with self.subTest(path=path):

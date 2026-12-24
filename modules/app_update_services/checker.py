@@ -30,12 +30,15 @@ class UpdateChecker(QObject):
     activityChanged = Signal()
     TIMEOUT_MS = 12000
 
-    def __init__(self, current_version, config_path, parent=None, public_key=PUBLIC_KEY):
+    def __init__(self, current_version, config_path, parent=None, public_key=PUBLIC_KEY,
+                 target_platform=None):
         super().__init__(parent)
         self.current_version = current_version
         version_key(current_version)
         self.config_path = Path(config_path)
         self.public_key = public_key
+        from .release_targets import validate_platform
+        self.target_platform = validate_platform(target_platform) if target_platform else None
         self._manager = None
         self._reply = None
         self._data = bytearray()
@@ -112,7 +115,7 @@ class UpdateChecker(QObject):
         if self.active:
             self._manual = self._manual or manual
             return False
-        if getattr(self, "_baseline_error", ""):
+        if getattr(self, "_baseline_error", "") and self.target_platform is None:
             record("check_configuration_failed", error_type="BaselineError")
             self.failed.emit(self._baseline_error, manual)
             return False
@@ -128,19 +131,26 @@ class UpdateChecker(QObject):
         begin_operation("check", self.current_version)
         record("check_started", version=self.current_version, manual=manual, testing=bool(self.test_code))
         try:
-            package_platform = require_package_platform()
+            package_platform = require_package_platform() if self.target_platform is None else (
+                "win-x64" if self.target_platform == "win-x64" else "linux-x64"
+            )
             self._package_platform = package_platform
-            self._channel_platform = (self._linux_variant + "-x64"
-                                      if package_platform == "linux-x64" else package_platform)
+            self._channel_platform = self.target_platform or (
+                self._linux_variant + "-x64" if package_platform == "linux-x64" else package_platform
+            )
             from .config import load_update_config
             config = load_update_config(self.config_path, package_platform)
             if config.get("schema") != 1 or config.get("enabled") is not True or not self.public_key:
                 raise ValueError("\u81ea\u52a8\u66f4\u65b0\u670d\u52a1\u5c1a\u672a\u542f\u7528\u3002")
             self._url = https_url(config.get("manifest_url"))
-            if package_platform == "linux-x64":
+            if package_platform == "linux-x64" or self.target_platform is not None:
                 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
                 parts = urlsplit(self._url)
-                query = dict(parse_qsl(parts.query));query["platform"] = self._channel_platform
+                query = dict(parse_qsl(parts.query))
+                if self._channel_platform == "win-x64":
+                    query.pop("platform", None)
+                else:
+                    query["platform"] = self._channel_platform
                 self._url = urlunsplit(parts._replace(query=urlencode(query)))
             from modules.network_policy import allowed_channels
             mode = config.get("network_mode", "auto")
@@ -318,7 +328,8 @@ class UpdateChecker(QObject):
             self.manifest_data = alpha_data
             self.latest = alpha_release
             record("release_verified", version=alpha_release.version, revision=alpha_release.catalog_sha256 or "")
-            self._finish(release=alpha_release if version_key(alpha_release.version) > version_key(self.current_version) else None)
+            self._finish(release=alpha_release if self.target_platform or
+                         version_key(alpha_release.version) > version_key(self.current_version) else None)
             return
         if self._error:
             self._finish(error=self._error)
@@ -357,12 +368,16 @@ class UpdateChecker(QObject):
                     release = replace(self._candidate, catalog=parse_catalog(bytes(self._data), self._candidate))
                 else:
                     self.manifest_data = bytes(self._data)
-                    release = verify_manifest(self.manifest_data, self.public_key)
+                    release = verify_manifest(self.manifest_data, self.public_key,
+                                              expected_platform=self._package_platform)
                     from .release_targets import signed_linux_variant
-                    if getattr(self, "_package_platform", "") == "linux-x64" and (
+                    if (self.target_platform is None and getattr(self, "_package_platform", "") == "linux-x64" and (
                             signed_linux_variant(release.variant)
-                            != getattr(self, "_linux_variant", "linux_debian")):
+                            != getattr(self, "_linux_variant", "linux_debian"))):
                         raise ValueError("Update variant does not match this package")
+                    if self.target_platform and self.target_platform.startswith("linux_") and (
+                            signed_linux_variant(release.variant) != self.target_platform[:-4]):
+                        raise ValueError("Release variant does not match the selected system")
                     if getattr(self, '_source', '') == 'github':
                         payload = json.loads(self.manifest_data)['payload']
                         if getattr(self, '_github_channel', '') == 'stable' and getattr(self, '_github_alpha_candidate', None) is not None:
@@ -396,7 +411,8 @@ class UpdateChecker(QObject):
             else:
                 record("release_verified", version=release.version, revision=release.catalog_sha256 or "")
                 self.latest = release
-                self._finish(release=release if version_key(release.version) > version_key(self.current_version) else None)
+                self._finish(release=release if self.target_platform or
+                             version_key(release.version) > version_key(self.current_version) else None)
 
     def _timeout(self):
         record("deadline_failed", stage=self._stage, error="timeout")

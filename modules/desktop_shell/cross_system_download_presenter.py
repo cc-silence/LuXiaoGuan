@@ -1,0 +1,192 @@
+"""Manual cross-system release checks and file-only downloads."""
+import hashlib
+import os
+import tempfile
+import time
+import threading
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QDateTime, Qt, QThread, Signal
+
+from modules.app_update_services.checker import UpdateChecker
+from modules.config_manager import BASE_DIR
+from modules.cracker_update_services.downloader import download_release_asset
+from modules.cracker_update_services.github_releases import GitHubRelease, ReleaseAsset
+from modules.platform_services.update_dispatch import channel_config
+
+
+SYSTEM_PLATFORMS = {
+    "windows": "win-x64",
+    "linux-mint": "linux_mint-x64",
+    "linux-debian": "linux_debian-x64",
+}
+
+
+class _PackageDownload(QThread):
+    progress = Signal(str, int, int)
+    finishedPath = Signal(str, str)
+
+    def __init__(self, system, release, destination, parent=None):
+        super().__init__(parent)
+        self.system = system
+        self.release = release
+        self.destination = Path(destination)
+        self.cancel_event = threading.Event()
+
+    def run(self):
+        temp = None
+        try:
+            self.destination.parent.mkdir(parents=True, exist_ok=True)
+            fd, temp = tempfile.mkstemp(prefix=".routermanager-download-", suffix=".part",
+                                        dir=self.destination.parent)
+            os.close(fd)
+            Path(temp).unlink()
+            download_release_asset(
+                self.release.url, temp, app_key="cross-system-" + self.system,
+                tag=self.release.version, expected_size=self.release.size,
+                progress_cb=lambda done, total: self.progress.emit(self.system, done, total),
+                cancel_event=self.cancel_event,
+            )
+            hasher = hashlib.sha256()
+            with Path(temp).open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    hasher.update(chunk)
+            digest = hasher.hexdigest()
+            if digest != self.release.sha256:
+                raise ValueError("安装包 SHA256 校验失败，已停止保存文件。")
+            if self.cancel_event.is_set():
+                raise InterruptedError("下载已取消")
+            os.replace(temp, self.destination)
+            temp = None
+            self.finishedPath.emit(self.system, str(self.destination))
+        except Exception as exc:
+            self.finishedPath.emit(self.system, "ERROR:" + (str(exc) or type(exc).__name__))
+        finally:
+            if temp and os.path.exists(temp):
+                os.unlink(temp)
+
+
+class CrossSystemDownloadPresenter(QObject):
+    """Own one explicitly targeted signed checker for each other system."""
+    changed = Signal()
+    activityChanged = Signal()
+
+    def __init__(self, current_system, parent=None):
+        super().__init__(parent)
+        self.current_system = current_system
+        self.systems = [name for name in SYSTEM_PLATFORMS if name != current_system]
+        self.items = {}
+        self.workers = {}
+        for system in self.systems:
+            checker = UpdateChecker("0.0.0", channel_config(BASE_DIR), self,
+                                    target_platform=SYSTEM_PLATFORMS[system])
+            checker.completed.connect(lambda release, manual, key=system: self._checked(key, release))
+            checker.failed.connect(lambda message, manual, key=system: self._failed(key, message))
+            checker.activityChanged.connect(self.activityChanged)
+            self.items[system] = {"checker": checker, "state": "idle", "release": None,
+                                  "error": "", "checked": "", "progress": (0, 0), "path": "",
+                                  "speed": 0.0, "speed_at": 0.0, "speed_done": 0,
+                                  "releases": [], "latest": None, "last_checked": "",
+                                  "download_completed": 0, "download_total": 0,
+                                  "download_speed_bps": 0.0, "downloaded_path": ""}
+
+    def check(self, system):
+        item = self.items[system]
+        if item["state"] in {"checking", "downloading"}:
+            return
+        item["state"] = "checking"
+        item["release"] = None
+        item["latest"] = None
+        item["releases"] = []
+        item["error"] = ""
+        self.changed.emit()
+        self.activityChanged.emit()
+        item["checker"].check(manual=True)
+
+    def check_one(self, system, manual=True):
+        self.check(system)
+
+    def is_checking(self, system=None):
+        if system is not None:
+            return self.items[system]["state"] == "checking"
+        return any(item["state"] == "checking" for item in self.items.values())
+
+    def _checked(self, system, release):
+        item = self.items[system]
+        if release is not None:
+            target = SYSTEM_PLATFORMS[system]
+            if release.platform != ("linux-x64" if target.startswith("linux_") else target):
+                self._failed(system, "发布平台与所选系统不一致，已拒绝该通道数据。")
+                return
+            if target.startswith("linux_") and (release.variant or "linux_debian") != target[:-4]:
+                self._failed(system, "Linux 发行版与所选系统不一致，已拒绝该通道数据。")
+                return
+        stamp = QDateTime.currentDateTime().toString("yyyy-MM-dd HH:mm:ss")
+        item.update(release=release, state="ready" if release else "empty", error="",
+                    checked=stamp, last_checked=stamp)
+        if release is None:
+            item.update(latest=None, releases=[])
+        else:
+            prefix = "linux-mint-" if system == "linux-mint" else (
+                "linux-debian-" if system == "linux-debian" else "")
+            tag = prefix + "v" + release.version if prefix else "v" + release.version
+            name = (system + "-" if system != "windows" else "") + "LuXiaoGuan_v" + release.version + ".zip"
+            asset = ReleaseAsset(name, release.url, release.size)
+            latest = GitHubRelease(tag, tag, release.published_at, release.notes,
+                                   release.url, False, (asset,))
+            item.update(latest=latest, releases=[latest])
+        self.changed.emit()
+        self.activityChanged.emit()
+
+    def _failed(self, system, message):
+        self.items[system].update(state="error", error=message, release=None)
+        self.changed.emit()
+
+    def download(self, system, destination):
+        item = self.items[system]
+        release = item["release"]
+        if release is None or system in self.workers:
+            return
+        worker = _PackageDownload(system, release, destination, self)
+        worker.progress.connect(lambda key, done, total: self._progress(key, done, total), Qt.QueuedConnection)
+        worker.finishedPath.connect(self._downloaded, Qt.QueuedConnection)
+        self.workers[system] = worker
+        item["state"] = "downloading"
+        worker.start()
+        self.changed.emit()
+        self.activityChanged.emit()
+
+    def start_download(self, system, asset, destination, tag=""):
+        self.download(system, destination)
+
+    def _progress(self, system, done, total):
+        item = self.items[system]
+        now = time.monotonic()
+        elapsed = now - item["speed_at"]
+        if elapsed >= 0.25:
+            item["speed"] = max(0.0, (done - item["speed_done"]) / elapsed)
+            item["speed_at"], item["speed_done"] = now, done
+        item["progress"] = (done, total)
+        self.changed.emit()
+        self.activityChanged.emit()
+
+    def _downloaded(self, system, result):
+        self.workers.pop(system, None)
+        item = self.items[system]
+        if result.startswith("ERROR:"):
+            item.update(state="error", error=result[6:])
+        else:
+            item.update(state="downloaded", path=result, downloaded_path=result)
+        self.changed.emit()
+
+    def close(self):
+        for item in self.items.values():
+            item["checker"].cancel()
+        for worker in self.workers.values():
+            worker.cancel_event.set()
+
+    stop = close
+
+    @property
+    def active(self):
+        return bool(self.workers) or any(item["checker"].active for item in self.items.values())

@@ -86,10 +86,11 @@ def _draw_action_icon(kind: str, color: str, size: int = 22) -> QIcon:
 class CrackerAppCard(QFrame):
     """Single cracker app card showing version, download controls, and release history."""
 
-    def __init__(self, spec, presenter, parent=None):
+    def __init__(self, spec, presenter, parent=None, *, simple_mode=False):
         super().__init__(parent)
         self.spec = spec
         self.presenter = presenter
+        self.simple_mode = bool(simple_mode)
         self._notes_key = None
         self._assets_key = None
         self.setObjectName("crackerAppCard")
@@ -210,6 +211,15 @@ class CrackerAppCard(QFrame):
         self.notes_scroll.setWidget(self.notes_container)
         self.release_sections: list[CollapsibleSection] = []
         layout.addWidget(self.notes_scroll, 1)
+
+        if self.simple_mode:
+            self.platform_label.hide()
+            self.platform_combo.hide()
+            self.open_folder_button.hide()
+            self.pause_resume_button.hide()
+            self.cancel_icon_button.hide()
+            self.view_mode.hide()
+            self.notes_scroll.hide()
 
         self.refresh()
 
@@ -430,7 +440,8 @@ class CrackerAppCard(QFrame):
                     self.platform_combo.blockSignals(False)
         active_releases = self._filtered_releases()
         latest = self._active_latest()
-        checking_any = bool(self.presenter and self.presenter.is_checking())
+        checking_any = bool(self.presenter and self.presenter.is_checking(
+            self.spec.key if self.simple_mode else None))
         busy = checking_any or downloading
 
         show_platform_selector = self.spec.key == "wikey" or has_multi_platform
@@ -488,7 +499,8 @@ class CrackerAppCard(QFrame):
         self.check_button.setEnabled(self.presenter is not None and not busy)
         self.check_button.setText("\u6b63\u5728\u68c0\u67e5\u2026" if state == "checking" else "\u68c0\u67e5\u66f4\u65b0")
         self.download_button.setEnabled(self.presenter is not None and not busy and self._selected_asset() is not None)
-        self.open_folder_button.setVisible(bool(item.get("downloaded_path")) and state == "downloaded")
+        self.open_folder_button.setVisible(
+            not self.simple_mode and bool(item.get("downloaded_path")) and state == "downloaded")
         self.copy_link_button.setEnabled(self._selected_asset() is not None or bool(self.spec.repo_url))
 
         paused = state == "paused"
@@ -496,8 +508,8 @@ class CrackerAppCard(QFrame):
         self.progress_bar.setVisible(show_progress)
         self.progress_label.setVisible(show_progress)
         show_controls = state in {"downloading", "paused"}
-        self.pause_resume_button.setVisible(show_controls)
-        self.cancel_icon_button.setVisible(show_controls)
+        self.pause_resume_button.setVisible(show_controls and not self.simple_mode)
+        self.cancel_icon_button.setVisible(show_controls and not self.simple_mode)
         if show_controls:
             light = detect_light_theme(self)
             if paused:

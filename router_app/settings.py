@@ -37,6 +37,7 @@ class RouterSettings(QFrame):
         self.nav_panel.add_section(DISPLAY_NAME)
         self.nav_panel.add_button("\u5728\u7ebf\u66f4\u65b0", ":/icons/images/icons/cil-reload.png")
         self.nav_panel.add_button("\u8dd1\u5305\u8f6f\u4ef6\u66f4\u65b0", ":/icons/images/icons/cil-cloud-download.png")
+        self.nav_panel.add_button("\u8de8\u7cfb\u7edf\u4e0b\u8f7d", ":/icons/images/icons/cil-cloud-download.png")
         self.nav_panel.add_stretch()
         self.content_layout.addWidget(self.nav_panel)
         right = QVBoxLayout()
@@ -95,8 +96,9 @@ class RouterSettings(QFrame):
             self.pages.addWidget(build_proxy_page(self, immediate=True))
         self.update_page = None
         self.cracker_update_page = None
+        self.cross_system_download_page = None
         self._deferred_page_placeholders = []
-        for _ in range(2):
+        for _ in range(3):
             placeholder = QFrame(self.pages)
             placeholder.setObjectName("settingsDeferredPage")
             self._deferred_page_placeholders.append(placeholder)
@@ -109,21 +111,41 @@ class RouterSettings(QFrame):
         """Create heavyweight update pages only when their tab is selected."""
         if index == 1 and self._proxy_page_placeholder is not None:
             return self._ensure_proxy_page()
-        if index not in (2, 3):
+        if index not in (2, 3, 4):
             return self.pages.widget(index)
         if index == 2 and self.update_page is not None:
             return self.update_page
         if index == 3 and self.cracker_update_page is not None:
             return self.cracker_update_page
+        if index == 4 and self.cross_system_download_page is not None:
+            return self.cross_system_download_page
         placeholder = self._deferred_page_placeholders[index - 2]
         if index == 2:
             from modules.settings_pages.app_update_page import AppUpdatePage
             page = AppUpdatePage(self.owner.runtime.app_updates, self.pages)
             self.update_page = page
-        else:
+        elif index == 3:
             from modules.settings_pages.cracker_update_page import CrackerUpdatePage
             page = CrackerUpdatePage(self.owner.runtime.cracker_updates, self.pages)
             self.cracker_update_page = page
+        else:
+            from modules.settings_pages.cross_system_download_page import CrossSystemDownloadPage
+            from modules.desktop_shell.cross_system_download_presenter import CrossSystemDownloadPresenter
+            from modules.platform_services.runtime import is_linux, is_windows
+            if is_windows():
+                current_system = "windows"
+            elif is_linux():
+                current_system = ("linux-mint" if self.owner.runtime.app_updates.checker._linux_variant
+                                  == "linux_mint" else "linux-debian")
+            else:
+                current_system = "windows"
+            presenter = self.owner.runtime.cross_system_downloads
+            if presenter is None:
+                presenter = CrossSystemDownloadPresenter(current_system, self.owner.runtime)
+                self.owner.runtime.cross_system_downloads = presenter
+                presenter.activityChanged.connect(self.owner.runtime._maybe_finish_exit)
+            page = CrossSystemDownloadPage(current_system, self.pages, presenter=presenter)
+            self.cross_system_download_page = page
         position = self.pages.indexOf(placeholder)
         self.pages.removeWidget(placeholder)
         placeholder.deleteLater()

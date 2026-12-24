@@ -19,6 +19,7 @@ class RouterRuntime(QObject):
         self._ready_to_close = False
         self._log_export_service = None
         self._desktop_shortcuts = None
+        self.cross_system_downloads = None
         self._history_closing = False
         self._history_closed = False
         self.logHistoryClosed.connect(self._history_close_finished)
@@ -113,6 +114,8 @@ class RouterRuntime(QObject):
             blockers.append("Log export is still running")
         if self._desktop_shortcuts is not None and self._desktop_shortcuts.active:
             blockers.append("Desktop shortcut operation is still running")
+        if self.cross_system_downloads is not None and self.cross_system_downloads.active:
+            blockers.append("Cross-system package download is still running")
         return blockers
 
     def exit_application(self):
@@ -128,6 +131,8 @@ class RouterRuntime(QObject):
             self._desktop_shortcuts.stop()
         self.app_updates.stop()
         self.cracker_updates.stop()
+        if self.cross_system_downloads is not None:
+            self.cross_system_downloads.stop()
         self.capture_service.shutdown()
         self._maybe_finish_exit()
 

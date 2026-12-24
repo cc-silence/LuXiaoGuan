@@ -25,7 +25,8 @@ class SettingsLazyPageTests(unittest.TestCase):
         settings = self.window.settings_window
         self.assertIsNone(settings.update_page)
         self.assertIsNone(settings.cracker_update_page)
-        self.assertEqual(settings.pages.count(), 4)
+        self.assertIsNone(settings.cross_system_download_page)
+        self.assertEqual(settings.pages.count(), 5)
         settings.pages.setCurrentIndex(2)
         APP.processEvents()
         self.assertIsNotNone(settings.update_page)
@@ -33,3 +34,7 @@ class SettingsLazyPageTests(unittest.TestCase):
         settings.pages.setCurrentIndex(3)
         APP.processEvents()
         self.assertIsNotNone(settings.cracker_update_page)
+        settings.pages.setCurrentIndex(4)
+        APP.processEvents()
+        self.assertIsNotNone(settings.cross_system_download_page)
+        self.assertEqual(settings.nav_panel.buttons[4].text(), "跨系统下载")
