@@ -82,9 +82,6 @@ class AppUpdatePresenter(QObject):
         """\u9632\u706b\u5899\u5c31\u7eea\u540e\u68c0\u67e5\uff0c\u4e0d\u4f7f\u7528\u5ef6\u65f6\u8865\u4e01\u6216\u91cd\u590d\u8f6e\u8be2\u3002"""
         if self.runtime._exiting:
             return
-        if not self._access.loaded and not update_unavailable_reason():
-            if not self._access.active:self._load_access()
-            return
         if not self._automatic_started:
             import sys
             from modules.feature_policy import FeaturePolicy, CAPABILITY_NETWORK_DOWNLOAD

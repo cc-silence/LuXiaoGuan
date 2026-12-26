@@ -27,47 +27,42 @@ class LinuxSudoCredentialTests(unittest.TestCase):
         self._fallback_patch.start()
         self.addCleanup(self._fallback_patch.stop)
 
-    def test_save_password_uses_keyring_when_available(self):
+    def test_save_password_uses_private_file_when_remembered(self):
         with patch.object(linux_sudo_credential, "is_linux", return_value=True), \
-             patch.object(linux_sudo_credential, "write_generic_password", return_value=True) as write, \
-             patch.object(linux_sudo_credential, "delete_generic_password") as delete, \
-             patch.object(linux_sudo_credential, "_write_fallback") as write_fallback:
-            remembered, warning = linux_sudo_credential.save_password("pw", True, allow_fallback_file=False)
-        self.assertTrue(remembered)
-        self.assertIsNone(warning)
-        write.assert_called_once()
-        delete.assert_not_called()
-        write_fallback.assert_not_called()
-        self.assertEqual(linux_sudo_credential.session_password(), "pw")
-
-    def test_save_password_falls_back_to_restricted_file_when_allowed(self):
-        with patch.object(linux_sudo_credential, "is_linux", return_value=True), \
-             patch.object(linux_sudo_credential, "write_generic_password", side_effect=linux_sudo_credential.CredentialError("unavailable")):
-            remembered, warning = linux_sudo_credential.save_password("pw", True, allow_fallback_file=True)
+             patch.object(linux_sudo_credential, "_write_fallback", return_value=True) as write_fallback:
+            remembered, warning = linux_sudo_credential.save_password("pw", True)
         self.assertTrue(remembered)
         self.assertEqual(warning, "fallback_file")
-        self.assertTrue(self.fallback.exists())
-        self.assertEqual(self.fallback.read_text(encoding="utf-8"), "pw")
-        if os.name != "nt":
-            mode = stat.S_IMODE(self.fallback.stat().st_mode)
-            self.assertEqual(mode, 0o600)
+        write_fallback.assert_called_once_with("pw")
+        self.assertEqual(linux_sudo_credential.session_password(), "pw")
 
-    def test_save_password_does_not_fallback_without_permission(self):
+    def test_save_password_reports_failure_when_private_file_unavailable(self):
         with patch.object(linux_sudo_credential, "is_linux", return_value=True), \
-             patch.object(linux_sudo_credential, "write_generic_password", side_effect=linux_sudo_credential.CredentialError("unavailable")):
-            remembered, warning = linux_sudo_credential.save_password("pw", True, allow_fallback_file=False)
+             patch.object(linux_sudo_credential, "_write_fallback", return_value=False):
+            remembered, warning = linux_sudo_credential.save_password("pw", True)
         self.assertFalse(remembered)
         self.assertEqual(warning, "unavailable")
-        self.assertFalse(self.fallback.exists())
-        self.assertEqual(linux_sudo_credential.session_password(), "pw")
+
+    def test_read_rejects_non_private_existing_file(self):
+        self.fallback.write_text("pw", encoding="utf-8")
+        if os.name != "nt":
+            self.fallback.chmod(0o644)
+        self.assertEqual(linux_sudo_credential.load_saved_password(), "")
+
+    def test_save_verifies_final_private_file_contents(self):
+        with patch.object(linux_sudo_credential, "is_linux", return_value=True), \
+             patch.object(linux_sudo_credential, "_write_fallback", wraps=linux_sudo_credential._write_fallback) as write:
+            remembered, warning = linux_sudo_credential.save_password("pw", True)
+        self.assertTrue(remembered)
+        self.assertEqual(warning, "fallback_file")
+        write.assert_called_once_with("pw")
+        self.assertEqual(self.fallback.read_text(encoding="utf-8"), "pw")
 
     def test_clear_saved_removes_session_and_fallback(self):
         self.fallback.write_text("pw", encoding="utf-8")
         linux_sudo_credential.set_session("pw", True)
-        with patch.object(linux_sudo_credential, "is_linux", return_value=True), \
-             patch.object(linux_sudo_credential, "delete_generic_password") as delete:
+        with patch.object(linux_sudo_credential, "is_linux", return_value=True):
             linux_sudo_credential.clear_saved()
-        delete.assert_called_once()
         self.assertIsNone(linux_sudo_credential.session_password())
         self.assertFalse(self.fallback.exists())
 

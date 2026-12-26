@@ -32,6 +32,10 @@ from .signal_package_feed import (
     parse_installed,
     offline_cache_transaction,
 )
+from .firmware_profile import (
+    UNIDENTIFIED_SNAPSHOT_INSTALL_MESSAGE,
+    is_unidentified_snapshot,
+)
 
 
 class SignalError(RuntimeError):
@@ -134,6 +138,9 @@ class RouterSignalManager:
         联网类失败转 offline_retry，由上层决定是否走离线安装。
         """
         tell = message or (lambda _text, _level: None)
+        if device is not None and is_unidentified_snapshot(
+                getattr(device, "version", ""), getattr(device, "revision", "")):
+            raise SignalError("unsupported", UNIDENTIFIED_SNAPSHOT_INSTALL_MESSAGE)
         before = self.probe_dependencies(cancel_event)
         if all(before[key] for key in ("lua", "uci", "ubus", "jsonc")):
             return before
@@ -179,6 +186,9 @@ class RouterSignalManager:
         Match device identity exactly; downloaded resources take precedence
         over the two-package built-in fallback.
         """
+        if is_unidentified_snapshot(
+                getattr(device, "version", ""), getattr(device, "revision", "")):
+            raise SignalError("unsupported", UNIDENTIFIED_SNAPSHOT_INSTALL_MESSAGE)
         from .dependency_manager import OpenWrtDependencyManager
         from .common_bundle_installer import install_from_local
         from .installation_sources import install_with_sources, report_verified

@@ -1,5 +1,6 @@
 """Nonblocking update credentials, safe shutdown handoff and common progress UI."""
 from configparser import ConfigParser
+import sys
 import unittest
 from unittest.mock import Mock,patch
 from PySide6.QtCore import QObject,QThread
@@ -51,6 +52,19 @@ class UpdateDesktopTests(unittest.TestCase):
         with patch('modules.common_widgets.common_dialogs.ConfirmDialog') as dialog,patch('modules.platform_services.update_dispatch.begin_install') as launch:
             dialog.return_value.exec.return_value=1;presenter.install_update(None);launch.assert_not_called()
         runtime.exit_application.assert_not_called()
+    def test_startup_update_check_does_not_read_linux_keyring_code(self):
+        presenter,runtime=self.presenter()
+        presenter._access.loaded=False
+        policy=Mock();policy.allows.return_value=True
+        with patch('modules.feature_policy.FeaturePolicy.from_config',return_value=policy), \
+             patch('modules.desktop_shell.app_update_presenter.update_unavailable_reason',return_value=''), \
+             patch.object(sys,'frozen',True,create=True), \
+             patch.object(presenter,'_load_access') as load_access, \
+             patch.object(presenter.checker,'check') as check:
+            presenter.window_ready()
+        load_access.assert_not_called()
+        check.assert_called_once_with()
+        self.assertEqual(presenter.checker.test_code,'')
     def test_helper_launch_failure_does_not_exit_application(self):
         presenter,runtime=self.presenter()
         with patch('modules.common_widgets.common_dialogs.ConfirmDialog') as dialog,patch('modules.platform_services.update_dispatch.begin_install',side_effect=OSError('failure')):

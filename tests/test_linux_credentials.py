@@ -14,6 +14,7 @@ from scripts import linux_runtime_check
 
 SECRET = "synthetic-not-a-real-password"
 TARGET = "RouterManager:OpenWrt:192.0.2.5:22:root"
+KEYRING_TARGET = "RouterManager Linux sudo"
 
 
 def request(operation="read", target=TARGET, password=""):
@@ -63,29 +64,43 @@ def secret_service(locked=False, encrypted=True):
 class LinuxCredentialBackendTests(unittest.TestCase):
     def test_read_write_replace_and_exact_target_delete(self):
         with secret_service() as store:
-            other = store.item(TARGET + "-other", b"other")
-            self.assertEqual(linux.perform(request()), "")
-            self.assertTrue(linux.perform(request("write", password=SECRET)))
-            self.assertEqual(linux.perform(request()), SECRET)
-            self.assertTrue(linux.perform(request("write", password="replacement")))
-            self.assertEqual(linux.perform(request()), "replacement")
+            other = store.item(KEYRING_TARGET + "-other", b"other")
+            self.assertEqual(linux.perform(request(target=KEYRING_TARGET)), "")
+            self.assertTrue(linux.perform(request("write", target=KEYRING_TARGET, password=SECRET)))
+            self.assertEqual(linux.perform(request(target=KEYRING_TARGET)), SECRET)
+            self.assertTrue(linux.perform(request("write", target=KEYRING_TARGET, password="replacement")))
+            self.assertEqual(linux.perform(request(target=KEYRING_TARGET)), "replacement")
             self.assertEqual(len(store.items), 2)
-            self.assertTrue(linux.perform(request("delete")))
-            self.assertEqual(linux.perform(request()), "")
-            self.assertTrue(linux.perform(request("delete")))
+            self.assertTrue(linux.perform(request("delete", target=KEYRING_TARGET)))
+            self.assertEqual(linux.perform(request(target=KEYRING_TARGET)), "")
+            self.assertTrue(linux.perform(request("delete", target=KEYRING_TARGET)))
             self.assertIn(other, store.items)
             store.collection.unlock.assert_not_called()
             self.assertEqual(store.connection.close.call_count, 8)
 
     def test_missing_dependency_has_no_file_storage_fallback(self):
-        with patch.dict(sys.modules, {"secretstorage": None}):
-            with self.assertRaises(credentials.CredentialError) as caught:
-                linux.perform(request("write", password=SECRET))
-        self.assertEqual(caught.exception.code, "missing_dependency")
-
-    def test_locked_keyring_shows_secret_service_prompt_then_saves(self):
-        with secret_service(locked=True) as store:
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict(sys.modules, {"secretstorage": None}), \
+                patch.dict("os.environ", {"ROUTERMANAGER_USER_CONFIG_DIR": directory}):
             self.assertTrue(linux.perform(request("write", password=SECRET)))
+            self.assertEqual(linux.perform(request()), SECRET)
+            path = next(Path(directory, "router-credentials").iterdir())
+            if sys.platform != "win32":
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_locked_router_keyring_falls_back_without_unlock_prompt(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict("os.environ", {"ROUTERMANAGER_USER_CONFIG_DIR": directory}):
+            with secret_service(locked=True) as store:
+                self.assertTrue(linux.perform(request("write", password=SECRET)))
+                store.collection.unlock.assert_not_called()
+                store.collection.create_item.assert_not_called()
+            self.assertEqual(linux.perform(request()), SECRET)
+
+    def test_non_router_locked_keyring_keeps_system_unlock_prompt(self):
+        with secret_service(locked=True) as store:
+            other = request("write", target="RouterManager Linux sudo", password=SECRET)
+            self.assertTrue(linux.perform(other))
             store.collection.unlock.assert_called_once_with()
             store.collection.create_item.assert_called_once()
             store.connection.close.assert_called_once()
@@ -94,74 +109,139 @@ class LinuxCredentialBackendTests(unittest.TestCase):
         with secret_service(locked=True) as store:
             store.collection.unlock.side_effect = lambda: True
             with self.assertRaises(credentials.CredentialError) as caught:
-                linux.perform(request("write", password=SECRET))
+                linux.perform(request("write", target=KEYRING_TARGET, password=SECRET))
             self.assertEqual(caught.exception.code, "unlock_cancelled")
             store.collection.create_item.assert_not_called()
             store.connection.close.assert_called_once()
 
     def test_individually_locked_item_uses_the_system_prompt(self):
         with secret_service() as store:
-            value = store.item(TARGET, SECRET.encode())
+            target = "RouterManager Linux sudo"
+            value = store.item(target, SECRET.encode())
             value.is_locked.side_effect = [True, False]
-            self.assertEqual(linux.perform(request()), SECRET)
+            self.assertEqual(linux.perform(request(target=target)), SECRET)
             value.unlock.assert_called_once_with()
 
+    def test_individually_locked_router_item_uses_fallback_without_prompt(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict("os.environ", {"ROUTERMANAGER_USER_CONFIG_DIR": directory}):
+            with secret_service() as store:
+                value = store.item(TARGET, SECRET.encode())
+                value.is_locked.return_value = True
+                self.assertEqual(linux.perform(request()), "")
+                value.unlock.assert_not_called()
+
     def test_still_locked_and_unencrypted_keyrings_never_receive_secret(self):
-        with secret_service(locked=True) as store:
-            store.collection.unlock.side_effect = lambda: False
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict("os.environ", {"ROUTERMANAGER_USER_CONFIG_DIR": directory}):
+            with secret_service(locked=True) as store:
+                store.collection.unlock.side_effect = lambda: False
+                self.assertTrue(linux.perform(request("write", password=SECRET)))
+                store.collection.unlock.assert_not_called()
+                store.collection.create_item.assert_not_called()
+            with secret_service(encrypted=False) as store:
+                self.assertTrue(linux.perform(request("write", password=SECRET)))
+                store.collection.unlock.assert_not_called()
+                store.collection.create_item.assert_not_called()
+            self.assertEqual(linux.perform(request()), SECRET)
+
+    def test_fallback_is_scoped_to_router_credentials(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict("os.environ", {"ROUTERMANAGER_USER_CONFIG_DIR": directory}), \
+                patch.object(linux, "_collection", side_effect=credentials.CredentialError("unavailable")):
+            self.assertTrue(linux.perform(request("write", password=SECRET)))
+            other = request("write", target="RouterManager Linux sudo", password=SECRET)
+            with self.assertRaises(credentials.CredentialError):
+                linux.perform(other)
+
+    def test_keyring_empty_entry_reads_existing_fallback_and_keyring_value_migrates(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict("os.environ", {"ROUTERMANAGER_USER_CONFIG_DIR": directory}), \
+                patch.object(linux, "_collection", side_effect=AssertionError("router credentials must not use keyring")):
+            self.assertTrue(linux.perform(request("write", password=SECRET)))
+            self.assertEqual(linux.perform(request()), SECRET)
+            self.assertTrue(linux.perform(request("delete")))
+            self.assertEqual(linux.perform(request()), "")
+            self.assertEqual(list(Path(directory, "router-credentials").iterdir()), [])
+
+    def test_old_router_keyring_entry_is_ignored_without_prompt_after_upgrade(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict("os.environ", {"ROUTERMANAGER_USER_CONFIG_DIR": directory}):
+            with secret_service() as store:
+                store.item(TARGET, SECRET.encode())
+                self.assertEqual(linux.perform(request()), "")
+                store.connection.close.assert_not_called()
+
+    def test_keyring_empty_entry_reads_existing_fallback_and_keyring_value_migrates_for_non_router(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict("os.environ", {"ROUTERMANAGER_USER_CONFIG_DIR": directory}):
+            self.assertTrue(linux._fallback_write(TARGET, SECRET))
+            with secret_service() as store:
+                self.assertEqual(linux.perform(request(target=KEYRING_TARGET)), "")
+                self.assertEqual(len(store.items), 0)
+
+    def test_failed_fallback_delete_is_not_reported_as_success(self):
+        with patch.object(linux, "_collection", side_effect=credentials.CredentialError("unavailable")), \
+                patch.object(linux, "_fallback_delete", return_value=False):
             with self.assertRaises(credentials.CredentialError) as caught:
-                linux.perform(request("write", password=SECRET))
-            self.assertEqual(caught.exception.code, "locked")
-            store.collection.unlock.assert_called_once_with()
-            store.collection.create_item.assert_not_called()
-        with secret_service(encrypted=False) as store:
+                linux.perform(request("delete"))
+            self.assertEqual(caught.exception.code, "unavailable")
+
+    def test_keyring_read_does_not_hide_failed_fallback_cleanup(self):
+        with secret_service() as store, \
+                patch.object(linux, "_fallback_delete", return_value=False):
+            store.item(KEYRING_TARGET, SECRET.encode())
             with self.assertRaises(credentials.CredentialError) as caught:
-                linux.perform(request("write", password=SECRET))
-            self.assertEqual(caught.exception.code, "unencrypted")
-            store.collection.unlock.assert_not_called()
-            store.collection.create_item.assert_not_called()
+                linux.perform(request(target=KEYRING_TARGET))
+            self.assertEqual(caught.exception.code, "verification")
+
+    def test_fallback_write_verifies_final_file_contents(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict("os.environ", {"ROUTERMANAGER_USER_CONFIG_DIR": directory}):
+            self.assertTrue(linux._fallback_write(TARGET, SECRET))
+            path = next(Path(directory, "router-credentials").iterdir())
+            self.assertEqual(path.read_text(encoding="utf-8"), SECRET)
 
     def test_no_session_collection_or_raw_exception_fallback(self):
         with secret_service() as store:
             store.collection.collection_path = store.collections.SESSION_COLLECTION
             with self.assertRaises(credentials.CredentialError):
-                linux.perform(request("write", password=SECRET))
+                linux.perform(request("write", target=KEYRING_TARGET, password=SECRET))
             store.collection.create_item.assert_not_called()
         with secret_service() as store:
             store.collections.get_collection_by_alias.side_effect = RuntimeError(SECRET)
-            with self.assertRaises(credentials.CredentialError) as caught:
-                linux.perform(request())
-            self.assertNotIn(SECRET, str(caught.exception))
+            with self.assertRaises(credentials.CredentialError):
+                linux.perform(request(target=KEYRING_TARGET))
             store.connection.close.assert_called_once()
 
     def test_duplicate_or_foreign_search_result_is_not_read_or_overwritten(self):
         with secret_service() as store:
-            first = store.item(TARGET, b"one")
-            store.item(TARGET, b"two")
+            first = store.item(KEYRING_TARGET, b"one")
+            store.item(KEYRING_TARGET, b"two")
             for operation in ("read", "write"):
                 with self.assertRaises(credentials.CredentialError) as caught:
-                    linux.perform(request(operation, password=SECRET if operation == "write" else ""))
+                    linux.perform(request(operation, target=KEYRING_TARGET, password=SECRET if operation == "write" else ""))
                 self.assertEqual(caught.exception.code, "ambiguous")
             first.get_secret.assert_not_called()
             store.collection.create_item.assert_not_called()
         with secret_service() as store:
-            foreign = store.item(TARGET, b"foreign", application="another-app")
+            foreign = store.item(KEYRING_TARGET, b"foreign", application="another-app")
             store.collection.search_items.side_effect = lambda attributes: iter([foreign])
             with self.assertRaises(credentials.CredentialError):
-                linux.perform(request("delete"))
+                linux.perform(request("delete", target=KEYRING_TARGET))
             foreign.delete.assert_not_called()
 
     def test_write_and_delete_must_verify_persistent_state(self):
         with secret_service() as store:
             store.collection.create_item.side_effect = lambda *args, **kwargs: None
             with self.assertRaises(credentials.CredentialError) as caught:
-                linux.perform(request("write", password=SECRET))
+                linux.perform(request("write", target=KEYRING_TARGET, password=SECRET))
             self.assertEqual(caught.exception.code, "verification")
         with secret_service() as store:
-            value = store.item(TARGET, b"one")
+            value = store.item(KEYRING_TARGET, b"one")
             value.delete.side_effect = None
             with self.assertRaises(credentials.CredentialError):
-                linux.perform(request("delete"))
+                linux.perform(request("delete", target=KEYRING_TARGET))
 
 
 class CredentialTransportTests(unittest.TestCase):

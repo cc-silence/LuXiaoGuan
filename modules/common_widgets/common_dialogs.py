@@ -302,7 +302,7 @@ class SudoPasswordDialog(FramelessDialog):
     def _toggle_warning(self, checked):
         if checked:
             self.warning_label.setText(
-                "优先保存到系统密钥环。如果密钥环不可用，且你同意，会保存到当前用户私有文件（仅当前用户可读）。"
+                "sudo 密码会保存到当前用户私有文件（仅当前用户可读）。"
                 "请确认这台电脑的当前账号只有你信任的人能使用。"
             )
             self.warning_label.setVisible(True)

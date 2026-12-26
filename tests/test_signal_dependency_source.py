@@ -55,3 +55,21 @@ class SignalDependencySourceTests(unittest.TestCase):
         with self.assertRaises(SignalError):
             self.manager.install_auto(self.device, None, self.event)
         self.manager.install_offline.assert_not_called()
+
+    def test_unidentified_snapshot_stops_before_any_install_route(self):
+        device = SimpleNamespace(version="SNAPSHOT", revision="unknown",
+            target="ramips/mt7621", package_architecture="mipsel_24kc",
+            package_manager="opkg", distribution="OpenWrt")
+        with self.assertRaisesRegex(SignalError, "SNAPSHOT / unknown"):
+            self.manager.install_auto(device, None, self.event)
+        self.manager.probe_dependencies.assert_not_called()
+        self.manager.install_dependencies.assert_not_called()
+        self.manager.install_offline.assert_not_called()
+
+    def test_versioned_snapshot_keeps_existing_install_route(self):
+        device = SimpleNamespace(version="23.05-SNAPSHOT", revision="unknown",
+            target="ramips/mt7621", package_architecture="mipsel_24kc",
+            package_manager="opkg", distribution="OpenWrt")
+        with patch("modules.capture_services.openwrt.common_bundle_installer.install_from_local",
+                   return_value=True):
+            self.assertEqual(self.manager.install_auto(device, None, self.event), self.ready)

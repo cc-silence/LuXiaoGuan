@@ -47,12 +47,15 @@ def main(argv=None) -> int:
                         choices=("linux_debian", "linux_mint"),
                         help="Linux release variant (default: linux_debian)")
     parser.add_argument("--distro", default=None, help="WSL distro name (default per variant)")
+    parser.add_argument("--user", default=None, help="Run the build as this existing WSL user")
     parser.add_argument("--workdir", default=None, help="Reusable native WSL build root (default per variant)")
     args = parser.parse_args(argv)
     from scripts.linux_variants import get_variant
     variant = get_variant(args.variant)
     args.distro = args.distro or variant["wsl_distro"]
     args.workdir = args.workdir or variant["wsl_workdir"]
+    if args.user is not None and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", args.user):
+        parser.error("--user must be a simple Linux account name")
     if not re.fullmatch(r"(?:~/[A-Za-z0-9_./-]+|/[A-Za-z0-9_./-]+)", args.workdir):
         parser.error("--workdir must be a simple home-relative or absolute Linux path")
     if ".." in Path(args.workdir.replace("~/", "home/")).parts:
@@ -89,7 +92,11 @@ def main(argv=None) -> int:
     print(f"[RouterManager WSL Fast Build] variant={variant['name']}, distro={args.distro}, src={wsl_src}")
     # PowerShell/Windows text pipes may translate LF to CRLF. Bash receives
     # the build script through stdin, so send bytes to preserve Unix endings.
-    proc = subprocess.run(["wsl.exe", "-d", args.distro, "--exec", "bash", "-s"],
+    command = ["wsl.exe", "-d", args.distro]
+    if args.user:
+        command.extend(("--user", args.user))
+    command.extend(("--exec", "bash", "-s"))
+    proc = subprocess.run(command,
                           input=script.encode("utf-8"),timeout=3600)
     elapsed = time.monotonic() - started
     if proc.returncode != 0:

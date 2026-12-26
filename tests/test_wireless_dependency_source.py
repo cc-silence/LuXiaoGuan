@@ -79,3 +79,19 @@ class WirelessDependencySourceTests(unittest.TestCase):
     def test_optional_relayd_missing_after_install_never_reports_ready(self, local):
         self.manager.inspect=Mock(return_value=WirelessEnvironment(data={"features":{"relayd":False}}))
         with self.assertRaises(SignalError):self.manager.install(("relayd",),self.device,self.event,self.message)
+
+    def test_unidentified_snapshot_stops_wireless_install_before_sources(self):
+        self.device.version = "SNAPSHOT"
+        self.device.revision = "unknown"
+        self.manager.inspect = Mock(return_value=WirelessEnvironment(missing=("wpa-cli",)))
+        with self.assertRaisesRegex(SignalError, "SNAPSHOT / unknown"):
+            self.manager.install(("wpa-cli",), self.device, self.event, self.message)
+        self.manager.inspect.assert_not_called()
+
+    @patch("modules.capture_services.openwrt.common_bundle_installer.install_from_local", return_value=True)
+    def test_versioned_snapshot_keeps_wireless_install_route(self, local):
+        self.device.version = "23.05-SNAPSHOT"
+        self.device.revision = "unknown"
+        result = self.manager.install(("wpa-cli",), self.device, self.event, self.message)
+        self.assertTrue(result.ready)
+        local.assert_called_once()

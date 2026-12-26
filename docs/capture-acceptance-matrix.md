@@ -1,5 +1,11 @@
 # 抓包验收矩阵
 
+## 2026-12-25 裸 SNAPSHOT 依赖安装保护
+
+状态：离线通过；仅当设备版本精确为 `SNAPSHOT` 且修订号精确为 `unknown` 时，统一依赖、信号依赖和无线设置独立安装入口才停止自动安装，并显示原因。检测、卸载、已有固件版本、带系列的 SNAPSHOT 及真实修订号 SNAPSHOT 保持原路径。相关 164 项定向测试通过；客户设备真机复测、Windows 实机待复测。
+
+检查依据：`tests.test_wireless_dependency_source`、`tests.test_signal_dependency_source`、`tests.test_firmware_dependency_support`、`tests.test_dependency_group_controls`、`tests.test_feedback_regressions`、`tests.test_login_dependency_prompt`、`tests.test_file_dependency_prompt`、`tests.test_management_dependency_readiness`、`tests.test_dependency_state_sync`、`tests.test_feedback_review_edges`、`tests.test_dependency_install_review`、`tests.test_dependency_install_followup`、`tests.test_dependency_install_finalaudit`、`tests.test_dependency_upgrade_scope`。
+
 ## 2026-12-17 Management path failure evidence (CAP-09)
 
 When SSH return-path resolution is unknown, preserve the original probe and run one

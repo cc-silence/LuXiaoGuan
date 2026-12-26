@@ -5,6 +5,18 @@ _STABLE = re.compile(r"(\d{2}\.\d{2})\.(\d+)")
 _RC = re.compile(r"(\d{2}\.\d{2})\.(\d+)-rc(\d+)", re.I)
 _BRANCH = re.compile(r"(\d{2}\.\d{2})-SNAPSHOT", re.I)
 
+UNIDENTIFIED_SNAPSHOT_INSTALL_MESSAGE = (
+    "检测到路由器为 OpenWrt SNAPSHOT / unknown，无法确认具体固件版本分支。\n\n"
+    "为避免安装不兼容的软件包，路小管已停止自动安装依赖。请提供精确固件版本，"
+    "或刷入受支持的固定版本系统。带版本系列的 SNAPSHOT（例如 23.05-SNAPSHOT）不受此限制。"
+)
+
+
+def is_unidentified_snapshot(version, revision):
+    """只识别裸 SNAPSHOT 且修订号明确为 unknown 的设备。"""
+    return (str(version or "").strip().casefold() == "snapshot"
+            and str(revision or "").strip().casefold() == "unknown")
+
 
 def release_kind(version):
     version = str(version or "").strip()

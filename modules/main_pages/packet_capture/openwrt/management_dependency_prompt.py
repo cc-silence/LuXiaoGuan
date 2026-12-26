@@ -1,12 +1,22 @@
 """Shared dependency consent and readiness banner for router settings."""
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QWidget,QHBoxLayout,QLabel
-from modules.common_widgets.common_dialogs import ConfirmDialog
+from modules.common_widgets.common_dialogs import ConfirmDialog, MessageDialog
 from modules.main_pages.page_action_buttons import create_page_text_button,set_page_action_enabled
 from modules.ui_scale_manager import UiScaleManager
 
 
 def install_management_dependencies(page,service,report):
+    from modules.capture_services.openwrt.firmware_profile import (
+        UNIDENTIFIED_SNAPSHOT_INSTALL_MESSAGE,
+        is_unidentified_snapshot,
+    )
+    backend = getattr(getattr(service, "owner", None), "openwrt_backend", None)
+    device = getattr(getattr(backend, "snapshot", None), "device", None)
+    if device is not None and is_unidentified_snapshot(
+            getattr(device, "version", ""), getattr(device, "revision", "")):
+        MessageDialog("无法自动安装依赖", UNIDENTIFIED_SNAPSHOT_INSTALL_MESSAGE, page).exec()
+        return
     readiness=getattr(service,'management_readiness',None)
     missing=getattr(readiness,'missing',()) or ('lua','libuci-lua','libubus-lua','luci-lib-jsonc')
     dialog=ConfirmDialog('\u5b89\u88c5\u7f3a\u5c11\u4f9d\u8d56',

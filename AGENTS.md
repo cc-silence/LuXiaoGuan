@@ -177,3 +177,12 @@
 - scripts/build_cache_retention.py owns schema and validation. Successful application builds and manual build cleanup consume the same registry. A new producer must integrate registration and completion, with a regression test; prose rules alone are insufficient.
 - Keep source/provenance indexes, final reports and unique archives. Do not copy caches as backup before cleanup. Unknown or retained directories require an explicit reason in the cleanup audit; age and directory name alone are not completion evidence.
 - Validate all absolute targets and reject links before removal; preserve the last verified build. Record preview, actual removed bytes, skipped paths and retained reasons. Failed builds do not trigger cleanup of unrelated registered work.
+
+## 路径逐项验收与跨环境构建清理（CC 2026-12-24 补充）
+
+- Windows / Linux 先分层，Linux 再按包内 variant（发行版身份）区分 linux_debian / linux_mint；共用业务代码，差异仅进平台服务层。运行时准入与更新均校验包身份、当前系统、架构及通道，不匹配时中文提示并拒绝，不静默混用。不得把 Windows 包改名为 Linux 包，也不得把 Debian 包改名为 Mint 包；沿用现有各自独立的更新通道，不因补规则改变业务实现。
+- 路径验收逐项记录 XDG（Linux 标准用户目录）的配置、数据、状态和缓存位置，安装目录、图标和移动后的资源定位，以及 .desktop（桌面启动文件）的 Exec / Path / Icon（启动命令、工作目录、图标）。核对打开目录等按钮、文件对话框和外部进程参数；覆盖空格、中文路径与从其他工作目录启动，不能把用户数据误写进安装目录或临时构建目录。路径差异通过现有平台公共入口处理，不在页面逐个补丁。
+- 清理范围同时核查本项目 dist / build（发布目录与构建中间目录）、工作区构建目录、系统临时目录与 WSL（Windows 中的 Linux 环境）中的构建副本。只删除已核实归属、已结束且不能复用的编译、解压和测试临时内容，优先使用现有清理入口及完成登记；只有名称像临时目录、日期较旧或与源码相似，不是删除依据。
+- 删除前核对精确绝对路径、链接边界、完成证据及活动进程。源码副本、用户数据、凭据、唯一归档、已交付包、恢复备份与可复用的环境/工具链保留；疑似重复但未核实的备份也先保留并说明。不得清空 dist，不得为清理再复制同等大小备份，不得删除或注销 WSL 发行版。
+- 清理报告列出候选路径、实际删除字节数、保留项及理由；Windows 和 WSL 分开统计，不用目录占用预估冒充实际释放量。活动任务、证据缺失和无权限导致未清的内容明确列为未完成；此次仅补规则与清理，不改业务代码、不提交或 push（推送远端）。
+- 验收证据必须对应实际系统和会话；WSL 离屏通过不等于实体机桌面、托盘、文件管理器或 GPU 通过。逐项标注已实测、仅静态核查和未验证，不因包名正确或规则已写入而宣称 Debian/Mint 已验收。

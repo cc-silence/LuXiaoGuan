@@ -191,6 +191,16 @@ class OpenWrtDependencyService(QObject):
                 raise ValueError("常用工具分组只能卸载文件传输支持。")
             packages=("openssh-sftp-server",)
         if not self.ensure_available(action, group):return False
+        if action == "install":
+            from .openwrt.firmware_profile import (
+                UNIDENTIFIED_SNAPSHOT_INSTALL_MESSAGE,
+                is_unidentified_snapshot,
+            )
+            snapshot = getattr(self.owner.openwrt_backend, "snapshot", None)
+            device = getattr(snapshot, "device", None)
+            if device is not None and is_unidentified_snapshot(getattr(device, "version", ""),
+                                        getattr(device, "revision", "")):
+                return self._reject(UNIDENTIFIED_SNAPSHOT_INSTALL_MESSAGE, action, group)
         backend=self.owner.openwrt_backend
         ssh=backend.ssh_client
         binding=(ssh._client,ssh.host_fingerprint)

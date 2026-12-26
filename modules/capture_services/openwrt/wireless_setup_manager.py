@@ -234,6 +234,13 @@ class WirelessSetupManager:
 
     def install(self, approved, device, cancel, message):
         """重新核实后只补确认单中的缺项；包管理器预演拒绝升降级和替换。"""
+        from .firmware_profile import (
+            UNIDENTIFIED_SNAPSHOT_INSTALL_MESSAGE,
+            is_unidentified_snapshot,
+        )
+        if is_unidentified_snapshot(
+                getattr(device, "version", ""), getattr(device, "revision", "")):
+            raise SignalError("unsupported", UNIDENTIFIED_SNAPSHOT_INSTALL_MESSAGE)
         from .dependency_manager import OpenWrtDependencyManager
         before = self.inspect(cancel)
         wanted = tuple(package for package in (*before.missing, *(("relayd",) if "relayd" in approved and not before.data.get("features", {}).get("relayd") else ())) if package in approved)
