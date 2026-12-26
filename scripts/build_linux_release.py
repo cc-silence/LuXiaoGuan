@@ -1,6 +1,5 @@
 """Build a linux_debian or linux_mint candidate with a reviewed runtime; never publish or install it."""
 import argparse
-import ast
 from datetime import datetime, timezone
 import importlib.metadata
 import json
@@ -21,15 +20,19 @@ from scripts.app_update_release import file_sha256
 from scripts import linux_release_layout as layout
 from modules.platform_services.terminal_library import validate_linux_library
 from modules.app_update_services.manifest import version_key
+from modules.platform_versions import version_for
 from scripts.release_metadata import metadata_path
 from scripts.linux_variants import build_host_compatibility, get_variant
 
 
-def application_version(root):
-    for node in ast.parse((root/'main.py').read_bytes()).body:
-        if isinstance(node,ast.Assign) and any(getattr(n,'id','')=='APP_VERSION' for n in node.targets):
-            value=ast.literal_eval(node.value);version_key(value);return value
-    raise ValueError('Application version is missing')
+def application_version(root, variant='linux_debian'):
+    return application_version_for_variant(variant)
+
+
+def application_version_for_variant(variant):
+    value=version_for('linux',variant)
+    version_key(value)
+    return value
 
 
 def plan(root=ROOT,variant=None):
@@ -42,7 +45,7 @@ def plan(root=ROOT,variant=None):
         requires=['Debian 12/13 x86-64','verified private Python 3.10.22+ or Debian 13 system Python 3.13',
                   'pinned application dependencies','PyInstaller 6.20.0',
                   'native-smoke-verified terminal with the selected runtime Qt','version-controlled assets']
-    return dict(platform='linux-x64',variant=variant['name'],version=application_version(root),format='onedir-unix-zip-candidate',
+    return dict(platform='linux-x64',variant=variant['name'],version=application_version(root,variant['name']),format='onedir-unix-zip-candidate',
                 requires=requires,
                 publication=False,system_installation=False,desktop_validated=False,
                 native_updater_enabled=False)
@@ -129,7 +132,7 @@ def environment(home=None):
 def build_candidate(variant=None):
     variant=get_variant(variant)
     admission=preflight(ROOT,variant['name'])
-    version=application_version(ROOT)
+    version=application_version_for_variant(variant['name'])
     stamp=datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
     stage=ROOT/variant['stage_root']/(version+'_'+stamp+'_'+uuid.uuid4().hex[:8])
     if (not stage.resolve().is_relative_to(ROOT) or any(layout.linked(p) for p in stage.parents if p.is_relative_to(ROOT))):

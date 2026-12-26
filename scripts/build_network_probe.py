@@ -1,5 +1,4 @@
 """Build a standalone diagnostic ZIP; does not build or publish the application."""
-import ast
 from datetime import datetime
 import hashlib
 import json
@@ -15,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 TOOL_VERSION = "1.0.1"
+from modules.platform_versions import version_for
 EXE_NAME = "\u5f00\u59cb\u76f4\u8fde\u6d4b\u8bd5"
 
 
@@ -60,8 +60,7 @@ def prepare_seeds(directory, version):
 
 
 def main():
-    version = next(node.value.value for node in ast.parse((ROOT/"main.py").read_bytes()).body
-                   if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "APP_VERSION")
+    version = version_for('windows')
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     stage = ROOT/"build/network-probe"/(TOOL_VERSION+"_"+stamp)
     stage.mkdir(parents=True)

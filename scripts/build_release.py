@@ -1,5 +1,4 @@
 """Build a standalone, verified RouterManager ZIP without publishing it."""
-import ast
 from datetime import datetime,timezone,timedelta
 import json
 import os
@@ -12,13 +11,13 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from modules.release_identity import PACKAGE_DIRECTORY,ARCHIVE_PREFIX
+from modules.platform_versions import version_for
 from scripts.release_metadata import metadata_path,clean_delivery_metadata
 from scripts.build_cleanup import locked_build
 
 
 def app_version():
-    return next(n.value.value for n in ast.parse((ROOT/"main.py").read_bytes()).body
-        if isinstance(n,ast.Assign) and getattr(n.targets[0],"id","")=="APP_VERSION")
+    return version_for('windows')
 
 
 def run(args,log,env=None,timeout=600):

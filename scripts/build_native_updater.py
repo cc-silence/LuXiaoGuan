@@ -1,5 +1,4 @@
 """构建并校验系统原生更新启动器。"""
-import ast
 import hashlib
 import json
 import os
@@ -10,10 +9,11 @@ import sys
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from modules.release_identity import DISPLAY_NAME, PRODUCT_NAME
+from modules.platform_versions import version_for
 
 def inputs():
     """版本和源码同时参与产物一致性检查。"""
-    version=next(n.value.value for n in ast.parse((ROOT/'main.py').read_bytes()).body if isinstance(n,ast.Assign) and getattr(n.targets[0],'id','')=='APP_VERSION')
+    version=version_for('windows')
     source=ROOT/'native/update_launcher/main.cpp'
     return dict(version=version,display_name=DISPLAY_NAME,product_name=PRODUCT_NAME,source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),builder_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
 

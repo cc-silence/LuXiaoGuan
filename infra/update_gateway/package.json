@@ -9,5 +9,8 @@
   },
   "devDependencies": {
     "wrangler": "4.151.1"
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "^1.3.0"
   }
 }

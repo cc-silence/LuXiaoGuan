@@ -5,15 +5,19 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from scripts import check_platform_sync as guard
+from modules.platform_versions import LINUX_DEBIAN_VERSION
 
 
 class SourceSyncGuardTests(unittest.TestCase):
-    def scenario(self, *, ahead=False, version="1.0.21_alpha", pending=False):
+    def scenario(self, *, ahead=False, recorded_version=LINUX_DEBIAN_VERSION, pending=False):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            (root / "main.py").write_text("APP_VERSION = " + repr(version), encoding="utf-8")
+            (root / "main.py").write_text("APP_VERSION = " + repr(recorded_version), encoding="utf-8")
+            (root / "modules").mkdir()
+            (root / "modules/platform_versions.py").write_text(
+                "LINUX_DEBIAN_VERSION = " + repr(LINUX_DEBIAN_VERSION), encoding="utf-8")
             marker = root / "record.json"
-            marker.write_text(json.dumps(dict(schema=1, product="RouterManager", platform="linux-x64", version="1.0.21_alpha", upstream_commit="a"*40)), encoding="utf-8")
+            marker.write_text(json.dumps(dict(schema=1, product="RouterManager", platform="linux-x64", version=recorded_version, upstream_commit="a"*40)), encoding="utf-8")
             def git(upstream, *args):
                 if args == ("rev-parse", "--show-toplevel"): return str(root)
                 if args == ("rev-parse", "HEAD"): return ("b" if ahead else "a")*40
@@ -27,7 +31,7 @@ class SourceSyncGuardTests(unittest.TestCase):
 
     def test_equal_version_and_commit_are_required(self):
         self.assertTrue(self.scenario()["aligned"])
-        self.assertFalse(self.scenario(version="1.0.18_alpha")["aligned"])
+        self.assertFalse(self.scenario(recorded_version="1.0.18_alpha")["aligned"])
         self.assertFalse(self.scenario(ahead=True)["aligned"])
         self.assertEqual(self.scenario(ahead=True)["new_committed_files"], ["modules/new_feature.py"])
 
@@ -55,8 +59,10 @@ class SourceSyncGuardTests(unittest.TestCase):
             for base in (up,linux):
                 (base/'modules').mkdir();(base/name).write_bytes(b'reviewed source')
                 (base/'main.py').write_text('APP_VERSION="1.0.23_alpha"',encoding='utf-8')
+                (base/'modules/platform_versions.py').write_text(
+                    'LINUX_DEBIAN_VERSION='+repr(LINUX_DEBIAN_VERSION),encoding='utf-8')
             sha=hashlib.sha256(b'reviewed source').hexdigest();marker=linux/'record.json'
-            marker.write_text(json.dumps(dict(schema=1,product='RouterManager',platform='linux-x64',version='1.0.23_alpha',upstream_commit='a'*40,reviewed_worktree={name:dict(upstream_sha256=sha,linux_sha256=sha)})),encoding='utf-8')
+            marker.write_text(json.dumps(dict(schema=1,product='RouterManager',platform='linux-x64',version=LINUX_DEBIAN_VERSION,upstream_commit='a'*40,reviewed_worktree={name:dict(upstream_sha256=sha,linux_sha256=sha)})),encoding='utf-8')
             def git(base,*args):
                 if args==('rev-parse','--show-toplevel'):return str(up)
                 if args==('rev-parse','HEAD'):return 'a'*40

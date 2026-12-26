@@ -14,13 +14,13 @@ class LinuxBuildAdmissionTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.root=Path(self.temp.name).resolve()
-        (self.root/'main.py').write_text('APP_VERSION = "1.0.21_alpha"\n',encoding='utf-8')
+        (self.root/'main.py').write_text('# version source is centralized in modules/platform_versions.py\n',encoding='utf-8')
 
     def test_plan_is_read_only_and_does_not_claim_acceptance(self):
         value=builder.plan(self.root)
-        self.assertEqual(value['platform'],'linux-x64');self.assertEqual(value['variant'],'linux_debian');self.assertEqual(value['version'],'1.0.21_alpha')
+        self.assertEqual(value['platform'],'linux-x64');self.assertEqual(value['variant'],'linux_debian');self.assertEqual(value['version'],'1.3.9_alpha')
         mint=builder.plan(self.root,'linux_mint')
-        self.assertEqual(mint['variant'],'linux_mint');self.assertEqual(mint['platform'],'linux-x64')
+        self.assertEqual(mint['variant'],'linux_mint');self.assertEqual(mint['platform'],'linux-x64');self.assertEqual(mint['version'],'1.3.8_alpha')
         self.assertFalse(value['publication']);self.assertFalse(value['desktop_validated'])
         self.assertEqual([p.name for p in self.root.iterdir()],['main.py'])
 

@@ -22,11 +22,15 @@ def git(upstream, *args):
 
 
 def application_version(path):
-    for item in ast.parse(Path(path).read_text(encoding="utf-8")).body:
-        if isinstance(item, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "APP_VERSION" for target in item.targets):
+    source = Path(path).parent / 'modules/platform_versions.py'
+    for item in ast.parse(source.read_text(encoding='utf-8')).body:
+        if isinstance(item, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == 'LINUX_DEBIAN_VERSION'
+                for target in item.targets):
             value = ast.literal_eval(item.value)
-            if isinstance(value, str): return value
-    raise ValueError("Application version is missing")
+            if isinstance(value, str):
+                return value
+    raise ValueError('Debian application version is missing')
 
 
 def inspect_sync(upstream, *, root=ROOT, marker=None):

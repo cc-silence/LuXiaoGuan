@@ -13,7 +13,7 @@ The owner's request to publish includes validation, upload, channel switching an
 
 Run from RouterManager_python with the pinned .venv interpreter. Read project AGENTS.md first.
 
-1. Increment main.py APP_VERSION once for a new software build. Run `.venv/Scripts/python.exe scripts/build_release.py` for Windows. Use the platform builder's built-in tests. Packaging and publication require no additional test selection based on source changes. Do not reuse an older ZIP after changing source. Do not add downloaded offline bundles to a normal software update ZIP.
+1. Application versions are source-controlled in `modules/platform_versions.py`: `WINDOWS_VERSION`, `LINUX_DEBIAN_VERSION`, and `LINUX_MINT_VERSION`. Small updates increment only the affected platform's version. A coordinated major update must change all three constants to the same target version in one source change, then build each platform from that commit. `main.APP_VERSION` resolves the current platform/package version; builders select their platform explicitly (`build_release.py` uses Windows, `build_linux_release.py --variant` uses Debian or Mint). Run `.venv/Scripts/python.exe scripts/build_release.py` for Windows. Use the platform builder's built-in tests. Packaging and publication require no additional test selection based on source changes. Do not reuse an older ZIP after changing source. Do not add downloaded offline bundles to a normal software update ZIP.
 2. Write release notes as UTF-8 (Chinese via Unicode escapes on Windows), then run:
 
 ```

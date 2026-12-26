@@ -1,6 +1,5 @@
 """Compare existing and diagnostic budgets on explicitly identified routes."""
 import argparse
-import re
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -14,6 +13,7 @@ from modules.app_update_services.trust import PUBLIC_KEY
 from modules.app_update_services.catalog import parse_catalog
 from modules.capture_services.openwrt.common_bundle_manifest import verify_bundle_manifest
 from modules.network_policy import NetworkChannel, allowed_channels
+from modules.platform_versions import version_for
 from .transport import ROOT, probe
 
 RELAXED = dict(name="long_wait", connect=45, idle=60, total=180)
@@ -62,8 +62,7 @@ class Runner:
         if kwargs.get("engine") == "qt":
             identity = ROOT / "probe-data/identity.json"
             version = (json.loads(identity.read_text(encoding="utf-8"))["app_version"]
-                       if identity.is_file() else re.search(r'APP_VERSION\s*=\s*["\']([^"\']+)',
-                           (ROOT / "main.py").read_text(encoding="utf-8")).group(1))
+                       if identity.is_file() else version_for("windows"))
             headers.update({"User-Agent": "RouterManager/" + version, "Accept": "application/json"})
         elif label.startswith(("common_", "capture_")):
             headers["Cache-Control"] = "no-cache"
