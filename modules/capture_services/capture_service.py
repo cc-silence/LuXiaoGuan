@@ -121,6 +121,8 @@ class CaptureService(QObject):
         self.auto_capture = AutoCaptureService(self)
         from .auto_capture_lifecycle import AutoCaptureLifecycle
         self.auto_capture.lifecycle = AutoCaptureLifecycle(self.auto_capture)
+        from .openwrt.regular_capture_cleanup import bind_regular_capture_admission
+        bind_regular_capture_admission(self.openwrt_backend, self)
         from modules.cache_maintenance import CacheMaintenance
         self._shutdown_maintenance = CacheMaintenance(self)
         self._shutdown_maintenance.warning.connect(self.messageGenerated)
@@ -556,7 +558,8 @@ class CaptureService(QObject):
             progress(check_verified_results(*audit_input, event))
             if event.is_set():
                 raise InterruptedError("扫描已取消。")
-            return self.openwrt_backend.scan_wifi(session_id, options, event, progress, message)
+            return self.openwrt_backend.scan_wifi(session_id, options, event, progress, message,
+                                                   recover_regular_residuals=True)
 
         self._start_openwrt_worker(
             session_id,
@@ -916,6 +919,7 @@ class CaptureService(QObject):
                 message,
                 target_callback=progress,
                 group_same_channel=True,
+                recover_regular_residuals=True,
             ),
             cancel_event,
             self._on_openwrt_handshakes_succeeded,

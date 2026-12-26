@@ -1,5 +1,11 @@
 # 抓包验收矩阵
 
+## 2026-12-26 常规抓包残留接口准入
+
+CAP-17：常规抓包在射频选卡前核对并清理本程序拥有的遗留 hcxmon*、hcxstub* 和 wbmon*；归属依据为接口真实 PHY、monitor 类型、内核 alias（含 hcxstub 固定标记）和接口编号。仅在核实后停止命令行绑定该接口的已知抓包程序；每次信号及删除前复查身份，删除后确认接口消失且无进程或 packet socket 使用。未知 alias、外来进程、桥接接口、非 monitor、信息读取失败、超时、取消及删除未确认都停止当前任务，不进入选卡或扫描。
+
+离线证据：两个新增测试组共 35 项通过；另跑常规选卡、radio_usage、monitor 清理、capture preflight、扫描接管/界面、handshake 批次/轮次、自动清理和任务生命周期相关组。综合组 187 项中 186 项通过、1 项失败：既有 	ests.test_capture_monitor_cleanup.MonitorDialogTests.test_auto_capture_start_entries_wait_for_cleanup_task 假服务缺 _reject_disposed；该测试及自动抓包文件与当前 HEAD 字节一致，本轮未改自动抓包。未联网、未连接真路由器；路由器实际进程参数、procfs 读取权限与删除行为待真机验证。仅 Windows Python 3.10.11 / PySide6 6.3.2 离线 Git Bash 假 sysfs/procfs，不等于 OpenWrt 或 Linux 桌面实机通过。
+
 ## 2026-12-26 在线密码历史密钥文件存储与失败诊断
 
 PWD-09：在线密码验证历史的 HMAC 密钥存放在历史数据库同目录的私有文件中，不再请求系统安全存储；Linux 目录/文件权限为 0700/0600，写后回读校验。缺失旧密钥时生成新密钥并清空无法验证的 `attempts` 指纹，成功结果不受影响；损坏或长度异常的密钥明确报错。失败诊断保留异常类型、固定阶段和脱敏信息，不记录凭据。

@@ -79,6 +79,10 @@ class RadioUsageTests(unittest.TestCase):
 
 class CaptureAdmissionTests(unittest.TestCase):
     def setUp(self):
+        from unittest.mock import patch
+        recovery = patch("modules.capture_services.openwrt.regular_capture_cleanup.prepare_regular_capture_selection")
+        self.addCleanup(recovery.stop)
+        recovery.start()
         from modules.capture_services.backends.openwrt_backend import OpenWrtCaptureBackend
         self.backend=object.__new__(OpenWrtCaptureBackend)
         self.backend.reconnect_cleanup=Mock()

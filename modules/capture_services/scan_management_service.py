@@ -59,6 +59,8 @@ class ScanManagementService(QObject):
         # Complete the already-authorized task cleanup before interpreting its
         # temporary station as business traffic or asking for a new takeover.
         prepare_scan(backend, fingerprint, event)
+        from .openwrt.regular_capture_cleanup import prepare_regular_capture_selection
+        prepare_regular_capture_selection(backend, event)
         band = "5G" if options.get("band") == "5G" else "2.4G"
         phy = backend._find_scan_radio(band, event, idle_radio_only=bool(options.get("idle_radio_only", False)))
         link = read_management_link(backend.command_runner, event)

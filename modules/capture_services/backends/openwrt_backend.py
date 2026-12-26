@@ -906,7 +906,8 @@ class OpenWrtCaptureBackend(CaptureBackend):
         return self.snapshot
 
     @with_capture_logs
-    def scan_wifi(self, session_id, settings, cancel_event=None, progress_callback=None, message_callback=None):
+    def scan_wifi(self, session_id, settings, cancel_event=None, progress_callback=None, message_callback=None,
+                  *, recover_regular_residuals=False):
         """执行单次受控 Wi-Fi 扫描，并在 finally 精确恢复远端临时资源。
 
         参数：settings 是已保存的普通扫描配置。返回 WifiScanResult。
@@ -930,6 +931,9 @@ class OpenWrtCaptureBackend(CaptureBackend):
         primary_error = None
         takeover_record = None
         try:
+            if recover_regular_residuals:
+                from ..openwrt.regular_capture_cleanup import prepare_regular_capture_selection
+                prepare_regular_capture_selection(self, cancel_event)
             radio = self._find_scan_radio(
                 band, cancel_event, idle_radio_only=bool(settings.get("idle_radio_only", False)),
                 message_callback=message_callback,
@@ -1024,6 +1028,8 @@ class OpenWrtCaptureBackend(CaptureBackend):
         primary_error = None
         takeover_record = None
         try:
+            from ..openwrt.regular_capture_cleanup import prepare_regular_capture_selection
+            prepare_regular_capture_selection(self, cancel_event)
             phy = self._find_scan_radio(
                 band, cancel_event, idle_radio_only=bool(settings.get("idle_radio_only", False)),
                 message_callback=message_callback,
@@ -1162,6 +1168,8 @@ class OpenWrtCaptureBackend(CaptureBackend):
         primary_error = None
         takeover_record = None
         try:
+            from ..openwrt.regular_capture_cleanup import prepare_regular_capture_selection
+            prepare_regular_capture_selection(self, cancel_event)
             phy = self._find_scan_radio(
                 target.band, cancel_event, target.channel,
                 bool(settings.get("idle_radio_only", False)), message_callback,
@@ -1571,6 +1579,7 @@ class OpenWrtCaptureBackend(CaptureBackend):
         target_callback=None,
         stop_on_idle_unavailable=False,
         group_same_channel=False,
+        recover_regular_residuals=False,
     ):
         """对多个已扫描目标逐个执行定向任务，最多循环指定轮数。
 
@@ -1603,6 +1612,9 @@ class OpenWrtCaptureBackend(CaptureBackend):
         Path(local_root).mkdir(parents=True, exist_ok=True)
         self._ensure_remote_tmp(cancel_event)
         self.reconnect_cleanup.require_ready()
+        if recover_regular_residuals:
+            from ..openwrt.regular_capture_cleanup import prepare_regular_capture_selection
+            prepare_regular_capture_selection(self, cancel_event)
         workspace = CaptureWorkspaceFactory.create(session_id, local_session_root(), "/tmp/winbox-capture")
         self._running = True
         primary_error = None
@@ -2299,6 +2311,8 @@ class OpenWrtCaptureBackend(CaptureBackend):
         options = settings or {}
         idle_radio_only = bool(options.get("idle_radio_only", False))
         try:
+            from ..openwrt.regular_capture_cleanup import prepare_regular_capture_selection
+            prepare_regular_capture_selection(self, cancel_event)
             phy_interfaces, phy_channels, diag = read_iwdev_complete(
                 self.command_runner, "probe_takeover_needs", cancel_event
             )
