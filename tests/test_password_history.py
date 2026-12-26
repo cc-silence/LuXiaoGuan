@@ -3,8 +3,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace as NS
 from unittest.mock import patch
+import os
 import unittest
 from modules.capture_services.openwrt.password_history import PasswordAttemptHistory,clear_history
+from modules.capture_services.backends.openwrt_backend import _record_password_failure
 
 class PasswordHistoryTests(unittest.TestCase):
     def test_reopen_dedup_target_isolation_and_clear_preserve_other_files(self):
@@ -21,13 +23,52 @@ class PasswordHistoryTests(unittest.TestCase):
             self.assertEqual(clear_history(path),1);self.assertEqual(keep.read_text(),'keep')
             with PasswordAttemptHistory(path,key=key) as history:self.assertFalse(history.contains(target,'private-password'))
 
-    def test_lost_secure_key_does_not_silently_forget_existing_records(self):
+    def test_missing_file_key_migrates_and_clears_old_fingerprints(self):
         with TemporaryDirectory() as folder:
             path=Path(folder)/'history.db';target=NS(bssid='02:11:22:33:44:55',ssid='fixture')
             with PasswordAttemptHistory(path,key=b'k'*32) as history:history.mark(target,'candidate')
-            with patch('modules.platform_services.credentials.read_generic_password',return_value=''),patch('modules.platform_services.credentials.write_generic_password') as write:
-                with self.assertRaises(RuntimeError):PasswordAttemptHistory(path)
-                write.assert_not_called()
+            with patch('modules.platform_services.credentials.read_generic_password',side_effect=AssertionError('keyring read')),patch('modules.platform_services.credentials.write_generic_password',side_effect=AssertionError('keyring write')):
+                with PasswordAttemptHistory(path) as history:
+                    self.assertEqual(history.count,0)
+                    self.assertFalse(history.contains(target,'candidate'))
+                with PasswordAttemptHistory(path) as history:
+                    self.assertEqual(history.count,0)
+
+    def test_file_key_is_created_verified_and_reused_without_system_storage(self):
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/'history.db';target=NS(bssid='02:11:22:33:44:55',ssid='fixture')
+            key_path=path.with_name('password-attempt-history.key')
+            with patch('modules.platform_services.credentials.read_generic_password',side_effect=AssertionError('keyring read')),patch('modules.platform_services.credentials.write_generic_password',side_effect=AssertionError('keyring write')):
+                with PasswordAttemptHistory(path) as history:history.mark(target,'candidate')
+                self.assertTrue(key_path.is_file())
+                self.assertEqual(key_path.stat().st_size,64)
+                with PasswordAttemptHistory(path) as history:
+                    self.assertEqual(history.count,1)
+                    self.assertTrue(history.contains(target,'candidate'))
+            if os.name=='posix':
+                self.assertEqual(key_path.parent.stat().st_mode & 0o777,0o700)
+                self.assertEqual(key_path.stat().st_mode & 0o777,0o600)
+
+    def test_corrupt_file_key_fails_explicitly(self):
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/'history.db'
+            key_path=path.with_name('password-attempt-history.key')
+            key_path.write_text('invalid',encoding='ascii')
+            with self.assertRaisesRegex(RuntimeError,'invalid length|invalid'):
+                PasswordAttemptHistory(path)
+
+    def test_password_failure_diagnostic_has_safe_stage_and_redacted_message(self):
+        class Journal:
+            def record(self,event,**fields):self.row=dict(event=event,**fields)
+        journal=Journal()
+        _record_password_failure(journal,RuntimeError('password=fixture-secret SSID=fixture-network'))
+        from modules.capture_services.openwrt.operation_diagnostics import _fields
+        row=_fields(journal.row)
+        self.assertEqual(row['exception_type'],'RuntimeError')
+        self.assertEqual(row['stage'],'execute_or_restore')
+        self.assertIn('error_message',row)
+        self.assertNotIn('fixture-secret',row['error_message'])
+        self.assertNotIn('fixture-network',row['error_message'])
 
     def test_capacity_stops_instead_of_evicting_and_repeating_old_candidates(self):
         with TemporaryDirectory() as folder,patch('modules.capture_services.openwrt.password_history.MAX_RECORDS',1):

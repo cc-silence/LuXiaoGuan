@@ -61,6 +61,27 @@ from modules.capture_services.openwrt.workspace import CaptureWorkspace, Capture
 from modules.capture_services.openwrt.workspace import local_session_root
 
 
+def _record_password_failure(journal, exc):
+    import os
+    from modules.log_services import sanitized_text
+    from modules.display_privacy import Masker
+    from modules.log_history import current_history
+    active_history=current_history()
+    masker=getattr(active_history,"masker",None) or Masker()
+    raw_detail=str(exc)
+    redacted_detail=sanitized_text(raw_detail,masker)
+    if redacted_detail!=raw_detail:
+        safe_detail=redacted_detail.replace("\n"," ").strip()[:256]
+    elif isinstance(exc,OSError):
+        number=exc.errno
+        safe_detail=(f"OS error {number}: {os.strerror(number)}" if isinstance(number,int) else "OS error")
+    else:
+        safe_detail="[exception details omitted for privacy]"
+    journal.record("workflow",operation="password_auth",stage="execute_or_restore",
+                   status="failed",exception_type=type(exc).__name__,
+                   error_message=safe_detail or "[error details omitted]")
+
+
 def _channel_matches_band(channel, band):
     """判断单个信道整数归属 2.4G 或 5G 频段；信道未知时返回 False。"""
 
@@ -1306,6 +1327,7 @@ class OpenWrtCaptureBackend(CaptureBackend):
                 elif primary_error is not exc:
                     primary_error = RuntimeError("OpenWrt SSH 连接已断开，请重新登录后检查配置恢复情况。")
                 else:
+                    _record_password_failure(self.command_runner.operation_diagnostics,exc)
                     primary_error = RuntimeError(
                         "在线密码验证执行或恢复出错，请检查路由器连接、无线配置和结果目录权限。"
                     )

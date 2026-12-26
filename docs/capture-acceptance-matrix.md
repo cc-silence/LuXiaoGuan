@@ -1,5 +1,11 @@
 # 抓包验收矩阵
 
+## 2026-12-26 在线密码历史密钥文件存储与失败诊断
+
+PWD-09：在线密码验证历史的 HMAC 密钥存放在历史数据库同目录的私有文件中，不再请求系统安全存储；Linux 目录/文件权限为 0700/0600，写后回读校验。缺失旧密钥时生成新密钥并清空无法验证的 `attempts` 指纹，成功结果不受影响；损坏或长度异常的密钥明确报错。失败诊断保留异常类型、固定阶段和脱敏信息，不记录凭据。
+
+Windows Python 3.10.11 离线定向检查：`test_password_history`、`test_password_records`、`test_password_rounds`、`test_password_scan_history`、`test_password_uncertainty` 共 36 项通过；相关 Python `py_compile` 通过。测试覆盖文件生成/复用、系统安全存储未调用、旧记录迁移、Linux 权限语义、密钥损坏和诊断脱敏。无路由器命令或验证流程改动。Debian 12 原生环境与真路由器待验证；Windows 实机待复测。
+
 ## 2026-12-25 裸 SNAPSHOT 依赖安装保护
 
 状态：离线通过；仅当设备版本精确为 `SNAPSHOT` 且修订号精确为 `unknown` 时，统一依赖、信号依赖和无线设置独立安装入口才停止自动安装，并显示原因。检测、卸载、已有固件版本、带系列的 SNAPSHOT 及真实修订号 SNAPSHOT 保持原路径。相关 164 项定向测试通过；客户设备真机复测、Windows 实机待复测。

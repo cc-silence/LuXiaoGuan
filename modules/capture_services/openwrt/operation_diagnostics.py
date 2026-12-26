@@ -15,7 +15,7 @@ SAFE_VALUES = {
         "password_backup", "password_read_ifaces", "password_find_zone", "password_list_radios",
         "password_setup_env", "password_reload", "password_ifup", "password_set_cred",
         "password_check_link", "password_restore", "password_restore_fallback", "password_net_restart"}),
-    "stage": frozenset({"execute", "backup", "select_radio", "configure", "restore", "identity_lookup", "finish_control"}),
+    "stage": frozenset({"execute", "backup", "select_radio", "configure", "restore", "identity_lookup", "finish_control", "execute_or_restore"}),
     "reason": frozenset({"cancelled", "timeout", "io_error", "invalid_data", "runtime_error",
         "unexpected_error", "restore_reported_errors", "phase_completed", "native_identity_available",
         "native_identity_unavailable", "configuration_untouched"}),
@@ -94,7 +94,7 @@ MAX_MANAGEMENT_FAILURES = 16
 MAX_CONFIGURATION = 128
 MAX_CONFIGURATION_FAILURES = 16
 STRING_FIELDS = frozenset({"timestamp", "event", "operation", "status", "stage", "kind",
-    "selection_source", "connection_reason", "exception_type", "cause_reason", "cause_type", "cause_site", "reason", "code_site", "last_stage", "last_reason", "outcome", "transport", "band", "source", "task_band", "ap_state", "ap_failure", "interface_state", "scan_interface", "scan_radio", "scan_error", "scan_target"})
+    "selection_source", "connection_reason", "exception_type", "cause_reason", "cause_type", "cause_site", "reason", "code_site", "last_stage", "last_reason", "outcome", "transport", "band", "source", "task_band", "ap_state", "ap_failure", "interface_state", "scan_interface", "scan_radio", "scan_error", "scan_target", "error_message"})
 STRING_FIELDS |= {"boot_reason"}
 STRING_FIELDS |= frozenset(CONTROL_ENUMS) | {"verification_field", "verification_actual_type", "verification_expected_type"}
 NUMBER_FIELDS = frozenset({"id", "errno", "winerror", "operation_id", "elapsed_seconds", "connected_before",

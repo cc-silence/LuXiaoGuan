@@ -2,13 +2,17 @@
 from contextlib import AbstractContextManager
 import hashlib
 import hmac
+import logging
+import os
 from pathlib import Path
 import secrets
 import sqlite3
+import tempfile
 import time
 
-KEY_TARGET='RouterManager/password-attempt-history/v1'
+KEY_FILE='password-attempt-history.key'
 MAX_RECORDS=500000
+LOGGER=logging.getLogger(__name__)
 
 
 def history_path():
@@ -22,6 +26,60 @@ def _connection(path):
     connection.execute('PRAGMA cache_size=-2048')
     connection.execute('CREATE TABLE IF NOT EXISTS attempts (target BLOB NOT NULL, candidate BLOB NOT NULL, PRIMARY KEY(target,candidate)) WITHOUT ROWID')
     return connection
+
+
+def _key_path(path):
+    return Path(path).parent/KEY_FILE
+
+
+def _read_key(path):
+    path=Path(path)
+    if os.name=='posix':
+        if path.is_symlink() or path.stat().st_mode & 0o077:
+            raise RuntimeError('Attempt history key file is not private')
+    raw=path.read_bytes()
+    try:
+        value=raw.decode('ascii')
+        key=bytes.fromhex(value)
+    except (UnicodeError,ValueError):
+        raise RuntimeError('Attempt history key file is invalid') from None
+    if len(key)!=32 or len(value)!=64:
+        raise RuntimeError('Attempt history key file has an invalid length')
+    return key
+
+
+def _write_key(path,key):
+    path=Path(path)
+    parent=path.parent
+    parent.mkdir(parents=True,mode=0o700,exist_ok=True)
+    if os.name=='posix':
+        if parent.is_symlink():
+            raise OSError('Attempt history key directory must not be a symlink')
+        os.chmod(parent,0o700)
+        if parent.stat().st_mode & 0o077:
+            raise OSError('Attempt history key directory is not private')
+    temporary=None
+    try:
+        fd,temporary=tempfile.mkstemp(dir=str(parent),prefix='.password-attempt-key-')
+        if hasattr(os,'fchmod'):
+            try:os.fchmod(fd,0o600)
+            except OSError:
+                if os.name=='posix':raise
+        with os.fdopen(fd,'wb') as handle:
+            handle.write(key.hex().encode('ascii'))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary,path)
+        temporary=None
+        try:os.chmod(path,0o600)
+        except OSError:
+            if os.name=='posix':raise
+        if _read_key(path)!=key:
+            raise OSError('Attempt history key verification failed')
+    finally:
+        if temporary:
+            try:os.unlink(temporary)
+            except OSError:pass
 
 
 def clear_history(path=None,cancel=None):
@@ -43,20 +101,23 @@ def clear_history(path=None,cancel=None):
 
 
 class PasswordAttemptHistory(AbstractContextManager):
-    """One worker owns the connection. HMAC key remains in OS secure storage."""
+    """One worker owns the connection and a private per-user HMAC key file."""
     def __init__(self,path=None,*,key=None):
         self.connection=_connection(path or history_path())
         try:
             self.count=self.connection.execute('SELECT COUNT(*) FROM attempts').fetchone()[0]
             if key is None:
-                from modules.platform_services.credentials import read_generic_password,write_generic_password
-                saved=read_generic_password(KEY_TARGET)
-                if not saved:
-                    if self.count:raise RuntimeError('Attempt history secure key is unavailable; clear the attempt records before retrying')
-                    saved=secrets.token_hex(32)
-                    write_generic_password(KEY_TARGET,'RouterManager',saved)
-                    if read_generic_password(KEY_TARGET)!=saved:raise RuntimeError('Attempt history secure-key verification failed')
-                key=bytes.fromhex(saved)
+                key_file=_key_path(path or history_path())
+                if key_file.exists() or key_file.is_symlink():
+                    key=_read_key(key_file)
+                else:
+                    key=secrets.token_bytes(32)
+                    _write_key(key_file,key)
+                    if self.count:
+                        with self.connection:
+                            self.connection.execute('DELETE FROM attempts')
+                        self.count=0
+                        LOGGER.warning('Attempt history records cleared because the previous HMAC key was unavailable')
             if not isinstance(key,bytes) or len(key)!=32:raise ValueError('Invalid attempt history key')
             self._key=key
             from .password_results_store import PasswordResultCatalog
