@@ -216,8 +216,6 @@ class CrackerAppCard(QFrame):
             self.platform_label.hide()
             self.platform_combo.hide()
             self.open_folder_button.hide()
-            self.pause_resume_button.hide()
-            self.cancel_icon_button.hide()
             self.view_mode.hide()
             self.notes_scroll.hide()
 
@@ -508,8 +506,8 @@ class CrackerAppCard(QFrame):
         self.progress_bar.setVisible(show_progress)
         self.progress_label.setVisible(show_progress)
         show_controls = state in {"downloading", "paused"}
-        self.pause_resume_button.setVisible(show_controls and not self.simple_mode)
-        self.cancel_icon_button.setVisible(show_controls and not self.simple_mode)
+        self.pause_resume_button.setVisible(show_controls)
+        self.cancel_icon_button.setVisible(show_controls)
         if show_controls:
             light = detect_light_theme(self)
             if paused:

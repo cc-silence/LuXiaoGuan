@@ -83,6 +83,15 @@ def cleanup_stale_partial_download(
     return False
 
 
+def remove_partial_download(app_key: str, cache_dir=None) -> None:
+    """Remove the resumable cache for an explicitly cancelled download."""
+    if not app_key:
+        return
+    part_path, meta_path = _cache_paths(app_key, cache_dir=cache_dir)
+    _unlink_quiet(part_path)
+    _unlink_quiet(meta_path)
+
+
 def _check_cancelled(cancel_event):
     if cancel_event is not None and cancel_event.is_set():
         raise InterruptedError("\u4e0b\u8f7d\u5df2\u53d6\u6d88")

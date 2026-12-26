@@ -95,6 +95,25 @@ class CrossSystemPageTests(unittest.TestCase):
         presenter.close()
         page.deleteLater()
 
+    def test_simple_card_exposes_pause_resume_and_cancel_only_while_active(self):
+        page = CrossSystemDownloadPage("windows")
+        card = page.cards["linux-mint"]
+        item = page.presenter.items["linux-mint"]
+        item.update(state="downloading", download_completed=25, download_total=100)
+        card.refresh()
+        self.assertFalse(card.pause_resume_button.isHidden())
+        self.assertFalse(card.cancel_icon_button.isHidden())
+        item["state"] = "paused"
+        card.refresh()
+        self.assertFalse(card.pause_resume_button.isHidden())
+        self.assertEqual(card.progress_bar.value(), 250)
+        item["state"] = "ready"
+        card.refresh()
+        self.assertTrue(card.pause_resume_button.isHidden())
+        self.assertTrue(card.cancel_icon_button.isHidden())
+        page.presenter.close()
+        page.deleteLater()
+
 
 class FileOnlyDownloadTests(unittest.TestCase):
     def test_download_hashes_and_places_file_without_installer(self):
@@ -107,17 +126,59 @@ class FileOnlyDownloadTests(unittest.TestCase):
             def download(_url, path, **kwargs):
                 Path(path).write_bytes(content)
                 kwargs["progress_cb"](len(content), len(content))
+                self.assertEqual(kwargs["channels"], ["proxy-route"])
                 return Path(path)
 
             worker = _PackageDownload("windows", release, destination)
             completed = []
             worker.finishedPath.connect(lambda system, result: completed.append((system, result)))
             with patch("modules.desktop_shell.cross_system_download_presenter.download_release_asset", download), \
+                    patch("modules.desktop_shell.cross_system_download_presenter.package_routes", return_value=[SimpleNamespace(channel="proxy-route")]) as routes, \
                     patch("modules.app_update_services.installer", create=True) as installer:
                 worker.run()
             self.assertEqual(completed, [("windows", str(destination))])
             self.assertEqual(destination.read_bytes(), content)
             installer.assert_not_called()
+            routes.assert_called_once_with(release.url)
+
+    def test_resume_preserves_progress_and_restarts_after_worker_stops(self):
+        presenter = CrossSystemDownloadPresenter("windows")
+        system = "linux-mint"
+        item = presenter.items[system]
+        item.update(state="downloading", download_completed=37, download_total=100,
+                    download_destination="package.zip")
+        class Worker:
+            pause_requested = True
+            cancel_requested = False
+            resume_requested = False
+            from threading import Event
+            cancel_event = Event()
+        worker = Worker()
+        presenter.workers[system] = worker
+        presenter.pause_download(system)
+        self.assertEqual(item["state"], "paused")
+        self.assertEqual(item["download_completed"], 37)
+        presenter.resume_download(system)
+        self.assertTrue(worker.resume_requested)
+        with patch.object(presenter, "_resume") as resume:
+            presenter._downloaded(system, "ERROR:下载已取消")
+            presenter._worker_stopped(system)
+            resume.assert_called_once_with(system)
+        presenter.close()
+
+    def test_cancel_removes_partial_cache_and_resets_state(self):
+        presenter = CrossSystemDownloadPresenter("windows")
+        system = "linux-mint"
+        item = presenter.items[system]
+        item.update(state="paused", download_completed=37, download_total=100,
+                    download_destination="package.zip", release=object())
+        with patch("modules.desktop_shell.cross_system_download_presenter.remove_partial_download") as remove:
+            presenter.cancel_download(system)
+        remove.assert_called_once_with("cross-system-linux-mint")
+        self.assertEqual(item["state"], "ready")
+        self.assertEqual(item["download_completed"], 0)
+        self.assertEqual(item["download_destination"], "")
+        presenter.close()
 
     def test_bad_hash_never_places_destination(self):
         release = SimpleNamespace(url="https://example.invalid/package.zip", version="8.0",

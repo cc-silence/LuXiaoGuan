@@ -1,0 +1,21 @@
+跨系统下载修复结论（2026-12-26）
+
+改动文件：
+- modules/app_update_services/sources.py：软件更新清单与 GitHub 包下载改为已配置代理优先、直连兜底，保留 Cloudflare 优先级；离线包仍使用调用方显式提供的路由。
+- modules/desktop_shell/cross_system_download_presenter.py：跨系统下载实际使用 package_routes；增加暂停、断点继续和取消清缓存，并保持各系统独立状态及进度。
+- modules/cracker_update_services/downloader.py、modules/cracker_update_services/__init__.py：增加按 app_key 清除断点缓存的公共方法。
+- modules/settings_pages/cracker_update_page.py：简洁卡片仅在下载中/暂停时显示已有暂停/继续和取消按钮，其他隐藏项不变。
+- tests/test_cross_system_download.py、tests/test_release_sources.py：补充路由、按钮、暂停恢复状态和取消清缓存回归。
+
+验证：
+- Python py_compile：上述修改的 Python 文件通过。
+- python -m unittest tests.test_cross_system_download tests.test_release_sources tests.test_cracker_updates -v：44 项通过。
+- git diff --check：通过。
+- 跨系统页以 Qt offscreen 实例化检查按钮显隐及暂停进度显示；模拟跨系统下载路由传递、恢复排队和取消缓存清理通过。
+- 下载器断点 Range 偏移沿用现有 downloader.py 实现，并由 tests.test_cracker_updates 中 resumable_download_and_stale_cleanup 覆盖。
+
+未验证：
+- 未进行真实 GitHub 下载安装包的联网传输、断点恢复或实机桌面绘制验收。
+- 未进行 Windows 实际跨系统大文件下载；该日志只记录本地离屏与单元测试结果。
+
+提交与推送：代码已提交到 main，提交号 d963cc4；日志被仓库忽略规则排除，正在单独强制纳入该任务要求的结论文件。远程推送待核实。

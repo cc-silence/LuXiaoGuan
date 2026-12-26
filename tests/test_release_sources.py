@@ -16,15 +16,16 @@ class SourceTests(unittest.TestCase):
     def test_proxy_then_github_direct(self):
         p=NetworkChannel('http_proxy','test','http://localhost:8080')
         routes=manifest_routes(GATEWAY+'/manifest',app_manifest('win-x64',True),channels=[p,NetworkChannel('direct','direct')])
-        self.assertEqual([r.source for r in routes],['cloudflare','github'])
-        self.assertEqual(routes[1].proxy_url,'')
+        self.assertEqual([r.source for r in routes],['cloudflare','github','github'])
+        self.assertEqual([r.proxy_url for r in routes],[p.proxy_url,p.proxy_url,''])
+        self.assertEqual(routes[1].proxy_url,p.proxy_url)
         self.assertEqual(len(manifest_routes(GATEWAY+'/manifest',app_manifest('win-x64'),mode='direct',channels=[p])),1)
 
     def test_signed_mirror_download_routes(self):
         gh=asset_url('app-win-x64-1.0.47_alpha','test.zip')
         p=NetworkChannel('http_proxy','test','http://localhost:8080')
         routes=package_routes(GATEWAY+'/files/test.zip',[gh],[p])
-        self.assertEqual([(r.url,r.proxy_url) for r in routes],[(GATEWAY+'/files/test.zip',p.proxy_url),(gh,'')])
+        self.assertEqual([(r.url,r.proxy_url) for r in routes],[(GATEWAY+'/files/test.zip',p.proxy_url),(gh,p.proxy_url),(gh,'')])
 
     def test_testing_policy(self):
         payload={'testing_code_sha256':hashlib.sha256(b'unit-test-code').hexdigest()}
@@ -143,7 +144,7 @@ class SignedEligibilityTests(unittest.TestCase):
         raw=signed(dict(PAYLOAD,platform=require_package_platform(),testing_code_sha256=hashlib.sha256(b'unit-test-code').hexdigest()))
         for code,accepted in [('unit-test-code',True),('incorrect-code',False)]:
             reply=Mock(spec=QNetworkReply);reply.attribute.return_value=200;reply.error.return_value=QNetworkReply.NoError;reply.rawHeader.return_value=b''
-            checker=SimpleNamespace(_reply=reply,_read=Mock(),_stopped=False,_error='',_stage='manifest',_data=bytearray(raw),_source='github',test_code=code,public_key=PUBLIC,current_version='2.0.8_alpha',_finish=Mock())
+            checker=SimpleNamespace(_reply=reply,_read=Mock(),_stopped=False,_error='',_stage='manifest',_data=bytearray(raw),_source='github',test_code=code,public_key=PUBLIC,current_version='2.0.8_alpha',_package_platform=require_package_platform(),_linux_variant='linux_debian',target_platform=None,_finish=Mock())
             UpdateChecker._received(checker)
             args=checker._finish.call_args.kwargs
             self.assertEqual('release' in args,accepted)
@@ -179,10 +180,11 @@ class OfflineProxySelectionTests(unittest.TestCase):
         self.assertEqual([r.url for r in routes],[url,url])
         self.assertEqual([r.proxy_url for r in package_routes(url,channels=[proxy],github_direct=False)],[proxy.proxy_url])
 
-    def test_software_github_remains_direct(self):
+    def test_software_github_uses_proxy_then_direct_fallback(self):
         url=asset_url('app-win-x64-1.0.48_alpha','app.zip')
         proxy=NetworkChannel('http_proxy','proxy','http://127.0.0.1:8080')
-        self.assertEqual([r.proxy_url for r in package_routes(url,channels=[proxy])],[''])
+        self.assertEqual([r.proxy_url for r in package_routes(url,channels=[proxy])],[proxy.proxy_url,''])
+        self.assertEqual([r.proxy_url for r in package_routes(url,channels=[])],[''])
 
 
 class GithubRetentionTests(unittest.TestCase):

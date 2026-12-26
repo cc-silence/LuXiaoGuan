@@ -10,7 +10,8 @@ from PySide6.QtCore import QObject, QDateTime, Qt, QThread, Signal
 
 from modules.app_update_services.checker import UpdateChecker
 from modules.config_manager import BASE_DIR
-from modules.cracker_update_services.downloader import download_release_asset
+from modules.cracker_update_services.downloader import download_release_asset, remove_partial_download
+from modules.app_update_services.sources import package_routes
 from modules.cracker_update_services.github_releases import GitHubRelease, ReleaseAsset
 from modules.platform_services.update_dispatch import channel_config
 
@@ -32,6 +33,9 @@ class _PackageDownload(QThread):
         self.release = release
         self.destination = Path(destination)
         self.cancel_event = threading.Event()
+        self.pause_requested = False
+        self.cancel_requested = False
+        self.resume_requested = False
 
     def run(self):
         temp = None
@@ -46,6 +50,7 @@ class _PackageDownload(QThread):
                 tag=self.release.version, expected_size=self.release.size,
                 progress_cb=lambda done, total: self.progress.emit(self.system, done, total),
                 cancel_event=self.cancel_event,
+                channels=[route.channel for route in package_routes(self.release.url)],
             )
             hasher = hashlib.sha256()
             with Path(temp).open("rb") as stream:
@@ -88,7 +93,8 @@ class CrossSystemDownloadPresenter(QObject):
                                   "speed": 0.0, "speed_at": 0.0, "speed_done": 0,
                                   "releases": [], "latest": None, "last_checked": "",
                                   "download_completed": 0, "download_total": 0,
-                                  "download_speed_bps": 0.0, "downloaded_path": ""}
+                                  "download_speed_bps": 0.0, "downloaded_path": "",
+                                  "download_destination": ""}
 
     def check(self, system):
         item = self.items[system]
@@ -148,13 +154,71 @@ class CrossSystemDownloadPresenter(QObject):
         if release is None or system in self.workers:
             return
         worker = _PackageDownload(system, release, destination, self)
+        self._start_download(system, worker, destination)
+
+    def _start_download(self, system, worker, destination):
+        item = self.items[system]
         worker.progress.connect(lambda key, done, total: self._progress(key, done, total), Qt.QueuedConnection)
         worker.finishedPath.connect(self._downloaded, Qt.QueuedConnection)
+        worker.finished.connect(lambda key=system: self._worker_stopped(key), Qt.QueuedConnection)
         self.workers[system] = worker
-        item.update(state="downloading", progress=(0, 0), speed=0.0, speed_at=time.monotonic(),
-                    speed_done=0, download_completed=0, download_total=0,
+        item.update(state="downloading", download_destination=str(destination),
+                    speed=0.0, speed_at=time.monotonic(), speed_done=item.get("download_completed", 0),
                     download_speed_bps=0.0)
         worker.start()
+        self.changed.emit()
+        self.activityChanged.emit()
+
+    def pause_download(self, system):
+        worker = self.workers.get(system)
+        item = self.items[system]
+        if worker is None or item["state"] != "downloading":
+            return
+        worker.pause_requested = True
+        worker.cancel_event.set()
+        item["state"] = "paused"
+        item["download_speed_bps"] = 0.0
+        self.changed.emit()
+        self.activityChanged.emit()
+
+    def resume_download(self, system):
+        item = self.items[system]
+        if item["state"] != "paused" or not item.get("download_destination"):
+            return
+        worker = self.workers.get(system)
+        if worker is not None:
+            worker.resume_requested = True
+            return
+        self._resume(system)
+
+    def _resume(self, system):
+        item = self.items[system]
+        release = item.get("release")
+        destination = item.get("download_destination")
+        if release is None or not destination:
+            return
+        worker = _PackageDownload(system, release, destination, self)
+        self._start_download(system, worker, destination)
+
+    def cancel_download(self, system):
+        item = self.items[system]
+        worker = self.workers.get(system)
+        if worker is not None:
+            worker.cancel_requested = True
+            worker.pause_requested = False
+            worker.cancel_event.set()
+            item["state"] = "downloading"
+            self.changed.emit()
+            return
+        self._reset_cancelled(system)
+
+    def _reset_cancelled(self, system):
+        item = self.items[system]
+        remove_partial_download("cross-system-" + system)
+        item.update(state="ready" if item.get("release") else "idle", error="",
+                    download_completed=0, download_total=0, download_speed_bps=0.0,
+                    download_destination="", downloaded_path="", path="", progress=(0, 0),
+                    speed=0.0)
         self.changed.emit()
         self.activityChanged.emit()
 
@@ -175,13 +239,33 @@ class CrossSystemDownloadPresenter(QObject):
         self.activityChanged.emit()
 
     def _downloaded(self, system, result):
-        self.workers.pop(system, None)
+        worker = self.workers.get(system)
         item = self.items[system]
+        if worker is not None and (worker.cancel_requested or worker.pause_requested):
+            return
         if result.startswith("ERROR:"):
             item.update(state="error", error=result[6:])
         else:
-            item.update(state="downloaded", path=result, downloaded_path=result)
+            item.update(state="downloaded", path=result, downloaded_path=result,
+                        download_completed=item.get("download_total", 0))
         self.changed.emit()
+        self.activityChanged.emit()
+
+    def _worker_stopped(self, system):
+        worker = self.workers.get(system)
+        if worker is None:
+            return
+        self.workers.pop(system, None)
+        item = self.items[system]
+        if worker.cancel_requested:
+            return
+        elif worker.pause_requested:
+            item["state"] = "paused"
+            if worker.resume_requested:
+                self._resume(system)
+            else:
+                self.changed.emit()
+        self.activityChanged.emit()
 
     def close(self):
         for item in self.items.values():

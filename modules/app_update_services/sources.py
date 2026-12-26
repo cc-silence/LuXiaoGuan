@@ -73,8 +73,10 @@ def manifest_routes(cf_url, github, mode='auto', channels=None):
     if mode not in {'auto', 'proxy', 'direct'}:
         raise ValueError('Invalid update network mode')
     proxies = configured_proxy_channels() if channels is None else channels
-    routes = [SourceRoute(cf_url, c, 'cloudflare') for c in proxies if c.proxy_url] if mode != 'direct' else []
-    return routes + [SourceRoute(github, NetworkChannel('direct', 'GitHub'), 'github')]
+    proxy_routes = [c for c in proxies if c.proxy_url]
+    routes = [SourceRoute(cf_url, c, 'cloudflare') for c in proxy_routes] if mode != 'direct' else []
+    github_proxies = [SourceRoute(github, c, 'github') for c in proxies if c.proxy_url] if mode != 'direct' else []
+    return routes + github_proxies + [SourceRoute(github, NetworkChannel('direct', 'GitHub'), 'github')]
 
 
 def package_routes(url, mirrors=(), channels=None, *, github_direct=True):
@@ -91,7 +93,8 @@ def package_routes(url, mirrors=(), channels=None, *, github_direct=True):
     proxies = configured_proxy_channels() if channels is None else channels
     routes = [SourceRoute(u, c, 'cloudflare') for u in urls if u.startswith(GATEWAY + '/')
               for c in proxies if c.proxy_url]
-    return routes + [SourceRoute(u, NetworkChannel('direct', 'GitHub'), 'github') for u in github]
+    github_proxies = [SourceRoute(u, c, 'github') for u in github for c in proxies if c.proxy_url]
+    return routes + github_proxies + [SourceRoute(u, NetworkChannel('direct', 'GitHub'), 'github') for u in github]
 
 
 def validate_mirrors(payload):

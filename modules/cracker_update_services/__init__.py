@@ -1,5 +1,5 @@
 """Cracker tool GitHub release checking, state persistence, and download services."""
-from .downloader import cleanup_stale_partial_download, cracker_download_cache_dir, download_release_asset
+from .downloader import cleanup_stale_partial_download, cracker_download_cache_dir, download_release_asset, remove_partial_download
 from .github_releases import (
     GitHubRelease,
     ReleaseAsset,
@@ -22,6 +22,7 @@ __all__ = [
     "ReleaseAsset",
     "asset_platform",
     "cleanup_stale_partial_download",
+    "remove_partial_download",
     "cracker_download_cache_dir",
     "download_release_asset",
     "fetch_github_releases",
