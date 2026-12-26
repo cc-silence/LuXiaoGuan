@@ -39,6 +39,52 @@ class CrossSystemPageTests(unittest.TestCase):
                 page.deleteLater()
         APP.processEvents()
 
+    def test_folder_button_requires_completed_download_and_follows_copy_link(self):
+        for current in ("windows", "linux-debian", "linux-mint"):
+            page = CrossSystemDownloadPage(current)
+            self.addCleanup(page.deleteLater)
+            self.addCleanup(page.presenter.close)
+            page.resize(1120, 480)
+            page.show()
+            for system, card in page.cards.items():
+                with self.subTest(current=current, target=system):
+                    item = page.presenter.items[system]
+                    button = card.open_folder_button
+                    item.update(state="downloaded", downloaded_path="package.zip")
+                    card.refresh()
+                    APP.processEvents()
+                    self.assertTrue(button.isVisible())
+                    self.assertEqual(button.text(), "打开文件所在目录")
+                    row = (card.check_button, card.download_button, card.copy_link_button, button)
+                    for left, right in zip(row, row[1:]):
+                        self.assertLess(left.geometry().right(), right.x())
+                    for state in ("idle", "ready", "checking", "downloading", "paused", "error"):
+                        item["state"] = state
+                        card.refresh()
+                        self.assertTrue(button.isHidden(), state)
+                    item.update(state="downloaded", downloaded_path="")
+                    card.refresh()
+                    self.assertTrue(button.isHidden())
+            page.close()
+
+    def test_folder_button_click_opens_download_location(self):
+        page = CrossSystemDownloadPage("windows")
+        self.addCleanup(page.deleteLater)
+        self.addCleanup(page.presenter.close)
+        card = page.cards["linux-mint"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "package.zip"
+            path.touch()
+            page.presenter.items["linux-mint"].update(state="downloaded", downloaded_path=str(path))
+            card.refresh()
+            with patch("sys.platform", "win32"), patch("subprocess.Popen") as launch:
+                card.open_folder_button.click()
+                launch.assert_called_once_with(["explorer", "/select,", str(path)])
+            with patch("modules.platform_services.windows_shortcuts.open_folder_in_explorer") as open_folder, \
+                    patch("sys.platform", "linux"):
+                card.open_folder_button.click()
+                open_folder.assert_called_once_with(path.parent)
+
     def test_manual_check_only_starts_selected_target(self):
         page = CrossSystemDownloadPage("windows")
         presenter = page.presenter

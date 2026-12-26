@@ -140,8 +140,8 @@ class CrackerAppCard(QFrame):
         btn_row = QHBoxLayout()
         self.check_button = create_settings_button("\u68c0\u67e5\u66f4\u65b0", self, "success")
         self.download_button = create_settings_button("\u4e0b\u8f7d\u8f6f\u4ef6", self, "success")
-        self.open_folder_button = create_settings_button("\u6253\u5f00\u6587\u4ef6\u5939", self, "secondary")
         self.copy_link_button = create_settings_button("\u590d\u5236\u94fe\u63a5", self, "secondary")
+        self.open_folder_button = create_settings_button("\u6253\u5f00\u6587\u4ef6\u6240\u5728\u76ee\u5f55", self, "secondary")
         self.check_button.installEventFilter(self)
 
         self.check_button.clicked.connect(self._check)
@@ -152,8 +152,8 @@ class CrackerAppCard(QFrame):
         for btn in (
             self.check_button,
             self.download_button,
-            self.open_folder_button,
             self.copy_link_button,
+            self.open_folder_button,
         ):
             btn.setAutoDefault(False)
             btn.setDefault(False)
@@ -215,7 +215,6 @@ class CrackerAppCard(QFrame):
         if self.simple_mode:
             self.platform_label.hide()
             self.platform_combo.hide()
-            self.open_folder_button.hide()
             self.view_mode.hide()
             self.notes_scroll.hide()
 
@@ -498,7 +497,7 @@ class CrackerAppCard(QFrame):
         self.check_button.setText("\u6b63\u5728\u68c0\u67e5\u2026" if state == "checking" else "\u68c0\u67e5\u66f4\u65b0")
         self.download_button.setEnabled(self.presenter is not None and not busy and self._selected_asset() is not None)
         self.open_folder_button.setVisible(
-            not self.simple_mode and bool(item.get("downloaded_path")) and state == "downloaded")
+            bool(item.get("downloaded_path")) and state == "downloaded")
         self.copy_link_button.setEnabled(self._selected_asset() is not None or bool(self.spec.repo_url))
 
         paused = state == "paused"
