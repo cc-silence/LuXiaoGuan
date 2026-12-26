@@ -114,6 +114,14 @@ class CrossSystemDownloadPresenter(QObject):
         self.items = {}
         self.workers = {}
         self._probes = {}
+        # Linux checkers start without a testing code (the constructor must
+        # not block on credential storage); load it the same way the online
+        # update page does, or cross-system checks only ever see stable.
+        from .app_update_access import UpdateAccess
+        self._access = UpdateAccess(self)
+        self._access.activityChanged.connect(self.activityChanged)
+        self._pending_checks = []
+        self._access_loading = False
         for system in self.systems:
             checker = UpdateChecker("0.0.0", channel_config(BASE_DIR), self,
                                     target_platform=SYSTEM_PLATFORMS[system])
@@ -140,7 +148,32 @@ class CrossSystemDownloadPresenter(QObject):
         item["error"] = ""
         self.changed.emit()
         self.activityChanged.emit()
-        item["checker"].check(manual=True)
+        if self.current_system == "windows" or self._access.controller is None:
+            item["checker"].check(manual=True)
+            return
+        # Reload on each manual check so a code saved on the online update
+        # page after this presenter was created is picked up.
+        self._pending_checks.append(system)
+        if not self._access_loading:
+            self._access_loading = True
+            try:
+                self._access.load(self._access_loaded)
+            except (OSError, ValueError) as exc:
+                self._access_loaded(exc)
+
+    def _access_loaded(self, error):
+        self._access_loading = False
+        pending, self._pending_checks = self._pending_checks, []
+        if error is not None:
+            for system in pending:
+                self._failed(system, str(error))
+            self.activityChanged.emit()
+            return
+        for item in self.items.values():
+            item["checker"].test_code = self._access.code
+        for system in pending:
+            if self.items[system]["state"] == "checking":
+                self.items[system]["checker"].check(manual=True)
 
     def check_one(self, system, manual=True):
         self.check(system)
@@ -323,6 +356,8 @@ class CrossSystemDownloadPresenter(QObject):
         self.activityChanged.emit()
 
     def close(self):
+        self._pending_checks = []
+        self._access.stop()
         for system in list(self._probes):
             self._stop_probe(system)
         for item in self.items.values():
@@ -334,4 +369,5 @@ class CrossSystemDownloadPresenter(QObject):
 
     @property
     def active(self):
-        return bool(self.workers) or any(item["checker"].active for item in self.items.values())
+        return (bool(self.workers) or self._access.active or bool(self._pending_checks)
+                or any(item["checker"].active for item in self.items.values()))

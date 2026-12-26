@@ -427,5 +427,51 @@ class FileOnlyDownloadTests(unittest.TestCase):
             self.assertFalse(destination.exists())
 
 
+class CrossSystemCheckAccessTests(unittest.TestCase):
+    def test_linux_check_loads_testing_code_into_both_checkers_first(self):
+        presenter = CrossSystemDownloadPresenter("linux-debian")
+        self.addCleanup(presenter.close)
+        seen = {}
+
+        def load(callback):
+            presenter._access.code = "fixture-code"
+            callback(None)
+
+        presenter._access.controller = SimpleNamespace(shutdown=lambda: None, active=False)
+        with patch.object(presenter._access, "load", side_effect=load), \
+                patch.object(presenter.items["windows"]["checker"], "check",
+                             side_effect=lambda manual: seen.update(
+                                 windows=presenter.items["windows"]["checker"].test_code,
+                                 mint=presenter.items["linux-mint"]["checker"].test_code)):
+            presenter.check("windows")
+        self.assertEqual(seen, {"windows": "fixture-code", "mint": "fixture-code"})
+
+    def test_future_manifest_version_is_recognised_not_hardcoded(self):
+        import base64
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from modules.app_update_services.manifest import canonical, verify_manifest
+
+        key = Ed25519PrivateKey.generate()
+        public = base64.b64encode(key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode()
+        payload = dict(schema=1, product="RouterManager", platform="linux-x64",
+                       variant="linux_mint", version="9.9.9_alpha", notes="future",
+                       url="https://updates.example.com/files/package.zip", size=123,
+                       sha256="a" * 64, published_at="2027-01-01T12:00:00+08:00")
+        data = canonical(dict(payload=payload, signature=base64.b64encode(
+            key.sign(canonical(payload))).decode()))
+        release = verify_manifest(data, public, expected_platform="linux-x64")
+        presenter = CrossSystemDownloadPresenter("linux-debian")
+        self.addCleanup(presenter.close)
+        with tempfile.TemporaryDirectory() as directory, \
+                patch(PRESENTER + ".user_desktop_dir", return_value=Path(directory)):
+            presenter._checked("linux-mint", release)
+            QThreadPool.globalInstance().waitForDone(3000)
+        item = presenter.items["linux-mint"]
+        self.assertEqual(item["state"], "ready")
+        self.assertEqual(item["latest"].tag, "linux-mint-v9.9.9_alpha")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -54,3 +54,27 @@ class UpdateConfigFallbackTests(unittest.TestCase):
                         checker.cancel()
                         checker.deleteLater()
                         app.processEvents()
+    def test_linux_host_without_qt_ca_falls_back_to_requests_transport(self):
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"missing/config.json"
+            with patch("modules.platform_services.app_update_access.read_code", return_value=""), \
+                    patch("modules.platform_services.runtime.is_linux", return_value=True), \
+                    patch("modules.app_update_services.checker.QSslSocket.supportsSsl", return_value=True), \
+                    patch("modules.app_update_services.checker.qt_configuration",
+                          side_effect=ValueError("Unable to prepare update TLS trust")), \
+                    patch("modules.app_update_services.sources.manifest_routes",
+                          return_value=[NetworkChannel("direct", "direct")]):
+                checker = UpdateChecker("0.0.0", path, target_platform="win-x64")
+                errors = []
+                checker.failed.connect(lambda *args: errors.append(args))
+                try:
+                    with patch.object(checker, "_next_channel"):
+                        self.assertTrue(checker.check(manual=True))
+                    self.assertTrue(checker._requests_mode)
+                    self.assertEqual(errors, [])
+                finally:
+                    checker.cancel()
+                    checker.deleteLater()
+                    app.processEvents()
+

@@ -169,13 +169,20 @@ class UpdateChecker(QObject):
             # plugin may be built for OpenSSL 1.x. Keep the original Qt path
             # unless Qt explicitly reports that its TLS backend is unusable.
             from modules.platform_services.runtime import is_linux
-            self._requests_mode = (
-                package_platform == "linux-x64"
-                and self._linux_variant == "linux_mint"
-                and is_linux()
-                and not QSslSocket.supportsSsl()
-            )
-            self._ssl_configuration = None if self._requests_mode else qt_configuration()
+            # Host TLS capability decides, not the target package: a Debian
+            # host checking the Windows card hits the same Qt TLS limits.
+            self._requests_mode = is_linux() and not QSslSocket.supportsSsl()
+            self._ssl_configuration = None
+            if not self._requests_mode:
+                try:
+                    self._ssl_configuration = qt_configuration()
+                except ValueError:
+                    if not is_linux():
+                        raise
+                    # Qt has no usable CA certificates on this host (empty
+                    # or all expired); the requests transport verifies TLS
+                    # against the system bundle instead of failing the check.
+                    self._requests_mode = True
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             record("check_configuration_failed", error_type=type(exc).__name__, chain=exception_chain(exc))
             from .failure_codes import failure_text
