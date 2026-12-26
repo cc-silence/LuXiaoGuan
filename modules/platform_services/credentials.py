@@ -6,6 +6,7 @@ import sys
 from .runtime import is_linux, is_windows
 
 MAX_BYTES = 65536
+UPDATE_TESTING_TARGET = "RouterManager/Updates/TestingCode"
 ERRORS = {
     "missing_dependency": "Linux secure storage dependencies are not installed.",
     "unavailable": "The desktop Secret Service or its default persistent keyring is unavailable.",

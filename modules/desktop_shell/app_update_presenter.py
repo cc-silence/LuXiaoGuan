@@ -89,7 +89,13 @@ class AppUpdatePresenter(QObject):
                     or not FeaturePolicy.from_config(self.runtime.config).allows(CAPABILITY_NETWORK_DOWNLOAD)):
                 return
             self._automatic_started = True
-            self.checker.check()
+            # Linux credentials are loaded by the bounded background controller
+            # before the first check; otherwise the checker would always select
+            # stable because its constructor cannot block the GUI thread.
+            if not self._access.loaded and not update_unavailable_reason():
+                self._load_access(lambda: self.checker.check())
+            else:
+                self.checker.check()
         self._present_if_visible()
 
     def _load_access(self,callback=None):

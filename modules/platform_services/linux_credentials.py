@@ -8,7 +8,7 @@ from contextlib import closing, contextmanager
 import hashlib
 import os
 import tempfile
-from .credentials import CredentialError, validate_request
+from .credentials import CredentialError, UPDATE_TESTING_TARGET, validate_request
 
 APPLICATION = "RouterManager"
 _ROUTER_TARGET_PREFIX = "RouterManager:OpenWrt:"
@@ -17,6 +17,10 @@ _FALLBACK_DIRECTORY = "router-credentials"
 
 def _is_router_target(target):
     return str(target).startswith(_ROUTER_TARGET_PREFIX)
+
+
+def _is_private_file_target(target):
+    return _is_router_target(target) or target == UPDATE_TESTING_TARGET
 
 
 def _fallback_path(target):
@@ -139,7 +143,7 @@ def perform(payload):
     payload = validate_request(payload)
     attributes = {"application": APPLICATION, "target": payload["target"]}
     operation = payload["operation"]
-    if _is_router_target(payload["target"]):
+    if _is_private_file_target(payload["target"]):
         if operation == "read":
             return _fallback_read(payload["target"])
         if operation == "write" and _fallback_write(payload["target"], payload["password"]):
@@ -187,7 +191,7 @@ def perform(payload):
             raise CredentialError("verification")
         return True
     except CredentialError as error:
-        if (not _is_router_target(payload["target"])
+        if (not _is_private_file_target(payload["target"])
                 or error.code not in {"missing_dependency", "unavailable", "locked",
                                       "unlock_cancelled", "unencrypted", "timeout"}):
             raise

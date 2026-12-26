@@ -1,5 +1,7 @@
 import hashlib
+import json
 from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import Mock, MagicMock, patch
 from modules.app_update_services.sources import *
@@ -98,6 +100,41 @@ class CheckerSourceTests(unittest.TestCase):
         self.assertEqual(request_header(requests[0],'X-RouterManager-Test-Code'),b'unit-test-code')
         self.assertEqual(requests[1].url().toString(),app_manifest('linux_debian-x64' if require_package_platform()=='linux-x64' else require_package_platform(),True))
         self.assertFalse(has_request_header(requests[1],'X-RouterManager-Test-Code'))
+
+    def test_linux_testing_code_selects_the_installed_variant_alpha_channel(self):
+        from modules.app_update_services.checker import UpdateChecker
+        for variant in ('linux_debian', 'linux_mint'):
+            with self.subTest(variant=variant), tempfile.TemporaryDirectory() as temp:
+                config=Path(temp)/'channel.json'
+                config.write_text(json.dumps(dict(schema=1,enabled=True,manifest_url=GATEWAY+'/manifest',github_mirror=True)),encoding='utf-8')
+                with patch('modules.app_update_services.checker.require_package_platform',return_value='linux-x64'), \
+                     patch('modules.app_update_services.checker.QNetworkAccessManager') as manager, \
+                     patch('modules.app_update_services.sources.configured_proxy_channels',return_value=[]):
+                    checker=UpdateChecker('1.0.46_alpha',config)
+                    checker._linux_variant=variant
+                    checker.test_code='unit-test-code'
+                    self.assertTrue(checker.check())
+                    request=manager.return_value.get.call_args.args[0]
+                    self.assertEqual(request.url().toString(),app_manifest(variant+'-x64',True))
+                    checker.cancel()
+                    checker.deleteLater()
+
+    def test_linux_without_testing_code_selects_the_same_variant_stable_channel(self):
+        from modules.app_update_services.checker import UpdateChecker
+        with tempfile.TemporaryDirectory() as temp:
+            config=Path(temp)/'channel.json'
+            config.write_text(json.dumps(dict(schema=1,enabled=True,manifest_url=GATEWAY+'/manifest',github_mirror=True)),encoding='utf-8')
+            with patch('modules.app_update_services.checker.require_package_platform',return_value='linux-x64'), \
+                 patch('modules.app_update_services.checker.QNetworkAccessManager') as manager, \
+                 patch('modules.app_update_services.sources.configured_proxy_channels',return_value=[]):
+                checker=UpdateChecker('1.0.46_alpha',config)
+                checker._linux_variant='linux_mint'
+                checker.test_code=''
+                self.assertTrue(checker.check())
+                request=manager.return_value.get.call_args.args[0]
+                self.assertEqual(request.url().toString(),app_manifest('linux_mint-x64',False))
+                checker.cancel()
+                checker.deleteLater()
 
 
 class PublisherBoundaryTests(unittest.TestCase):

@@ -3,8 +3,9 @@ import ctypes
 import os
 import re
 from ctypes import wintypes
+from .credentials import UPDATE_TESTING_TARGET
 
-TARGET="RouterManager/Updates/TestingCode"
+TARGET=UPDATE_TESTING_TARGET
 
 class Credential(ctypes.Structure):
     """\u5bf9\u5e94 Windows \u901a\u7528\u51ed\u636e\u7ed3\u6784\uff0c\u4ec5\u7528\u4e8e\u672c\u673a\u5b89\u5168\u8bfb\u5199\u3002"""

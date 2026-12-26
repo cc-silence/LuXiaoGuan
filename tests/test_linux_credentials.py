@@ -15,6 +15,7 @@ from scripts import linux_runtime_check
 SECRET = "synthetic-not-a-real-password"
 TARGET = "RouterManager:OpenWrt:192.0.2.5:22:root"
 KEYRING_TARGET = "RouterManager Linux sudo"
+UPDATE_TARGET = "RouterManager/Updates/TestingCode"
 
 
 def request(operation="read", target=TARGET, password=""):
@@ -62,6 +63,19 @@ def secret_service(locked=False, encrypted=True):
 
 
 class LinuxCredentialBackendTests(unittest.TestCase):
+    def test_update_testing_code_uses_private_file_without_keyring(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict("os.environ", {"ROUTERMANAGER_USER_CONFIG_DIR": directory}), \
+                patch.object(linux, "_collection", side_effect=AssertionError("testing code must not use keyring")):
+            self.assertTrue(linux.perform(request("write", target=UPDATE_TARGET, password=SECRET)))
+            path = next(Path(directory, "router-credentials").iterdir())
+            if sys.platform != "win32":
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(path.read_text(encoding="utf-8"), SECRET)
+            self.assertEqual(linux.perform(request(target=UPDATE_TARGET)), SECRET)
+            self.assertTrue(linux.perform(request("delete", target=UPDATE_TARGET)))
+            self.assertEqual(linux.perform(request(target=UPDATE_TARGET)), "")
+
     def test_read_write_replace_and_exact_target_delete(self):
         with secret_service() as store:
             other = store.item(KEYRING_TARGET + "-other", b"other")

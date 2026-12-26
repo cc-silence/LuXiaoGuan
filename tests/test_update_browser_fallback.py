@@ -32,7 +32,7 @@ class BrowserFallbackTests(unittest.TestCase):
             self.assertEqual(self.page.update_card.height(),self.page.test_card.height())
             self.assertFalse(hasattr(self.page,'hint'))
             self.assertEqual(self.page.test_code_button.objectName(),'settingsPrimaryButton')
-            self.assertEqual(self.page.test_code_button.objectName(),self.page.check_button.objectName())
+            self.assertEqual(self.page.check_button.objectName(),'settingsSuccessButton')
             check_top=self.page.check_button.mapTo(self.page,self.page.check_button.rect().topLeft()).y()
             test_top=self.page.test_code_button.mapTo(self.page,self.page.test_code_button.rect().topLeft()).y()
             leave_top=self.page.leave_test_button.mapTo(self.page,self.page.leave_test_button.rect().topLeft()).y()
