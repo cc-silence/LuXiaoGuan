@@ -5,6 +5,7 @@ from types import SimpleNamespace as NS
 from unittest.mock import patch
 import os
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from modules.capture_services.openwrt.password_history import PasswordAttemptHistory,clear_history
 from modules.capture_services.backends.openwrt_backend import _record_password_failure
 
@@ -49,6 +50,27 @@ class PasswordHistoryTests(unittest.TestCase):
                 self.assertEqual(key_path.parent.stat().st_mode & 0o777,0o700)
                 self.assertEqual(key_path.stat().st_mode & 0o777,0o600)
 
+    def test_concurrent_first_open_reuses_one_atomic_key(self):
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/'history.db'
+            def open_history(unused):
+                with PasswordAttemptHistory(path) as history:return history._key
+            with ThreadPoolExecutor(max_workers=12) as workers:
+                keys=tuple(workers.map(open_history,range(24)))
+            self.assertEqual(len(set(keys)),1)
+            self.assertEqual(len(keys[0]),32)
+            with PasswordAttemptHistory(path) as history:self.assertEqual(history._key,keys[0])
+
+    @unittest.skipUnless(os.name=='posix','POSIX permission check')
+    def test_existing_key_and_parent_permissions_are_restricted(self):
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/'history.db';key_path=path.with_name('password-attempt-history.key')
+            with PasswordAttemptHistory(path) as history:expected=history._key
+            os.chmod(path.parent,0o755);os.chmod(key_path,0o644)
+            with PasswordAttemptHistory(path) as history:self.assertEqual(history._key,expected)
+            self.assertEqual(path.parent.stat().st_mode & 0o777,0o700)
+            self.assertEqual(key_path.stat().st_mode & 0o777,0o600)
+
     def test_corrupt_file_key_fails_explicitly(self):
         with TemporaryDirectory() as folder:
             path=Path(folder)/'history.db'
@@ -69,6 +91,17 @@ class PasswordHistoryTests(unittest.TestCase):
         self.assertIn('error_message',row)
         self.assertNotIn('fixture-secret',row['error_message'])
         self.assertNotIn('fixture-network',row['error_message'])
+
+    def test_password_failure_diagnostic_does_not_keep_local_paths(self):
+        class Journal:
+            def record(self,event,**fields):self.row=dict(event=event,**fields)
+        journal=Journal();local_path=r'C:\Users\fixture-user\private\password-attempt-history.key'
+        _record_password_failure(journal,OSError(13,'permission denied',local_path))
+        from modules.capture_services.openwrt.operation_diagnostics import _fields
+        row=_fields(journal.row)
+        self.assertNotIn(local_path,str(row))
+        self.assertEqual(row['exception_type'],'PermissionError')
+        self.assertEqual(row['stage'],'execute_or_restore')
 
     def test_capacity_stops_instead_of_evicting_and_repeating_old_candidates(self):
         with TemporaryDirectory() as folder,patch('modules.capture_services.openwrt.password_history.MAX_RECORDS',1):

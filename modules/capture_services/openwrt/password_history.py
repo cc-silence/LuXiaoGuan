@@ -35,7 +35,13 @@ def _key_path(path):
 def _read_key(path):
     path=Path(path)
     if os.name=='posix':
-        if path.is_symlink() or path.stat().st_mode & 0o077:
+        if path.is_symlink():
+            raise RuntimeError('Attempt history key file is not private')
+        try:
+            os.chmod(path,0o600)
+        except OSError:
+            raise RuntimeError('Attempt history key file permissions could not be secured') from None
+        if path.stat().st_mode & 0o077:
             raise RuntimeError('Attempt history key file is not private')
     raw=path.read_bytes()
     try:
@@ -69,13 +75,16 @@ def _write_key(path,key):
             handle.write(key.hex().encode('ascii'))
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary,path)
-        temporary=None
-        try:os.chmod(path,0o600)
-        except OSError:
-            if os.name=='posix':raise
-        if _read_key(path)!=key:
-            raise OSError('Attempt history key verification failed')
+        try:
+            # The final name is created only after the complete key has been
+            # flushed. Hard-link creation is atomic and never replaces a peer.
+            os.link(temporary,path)
+        except FileExistsError:
+            pass
+        if os.name=='posix':
+            try:os.chmod(path,0o600)
+            except OSError:raise OSError('Attempt history key permissions could not be secured') from None
+        return _read_key(path)
     finally:
         if temporary:
             try:os.unlink(temporary)
@@ -108,11 +117,18 @@ class PasswordAttemptHistory(AbstractContextManager):
             self.count=self.connection.execute('SELECT COUNT(*) FROM attempts').fetchone()[0]
             if key is None:
                 key_file=_key_path(path or history_path())
+                if os.name=='posix':
+                    parent=key_file.parent
+                    parent.mkdir(parents=True,mode=0o700,exist_ok=True)
+                    if parent.is_symlink():raise RuntimeError('Attempt history key directory must not be a symlink')
+                    try:os.chmod(parent,0o700)
+                    except OSError:raise RuntimeError('Attempt history key directory permissions could not be secured') from None
+                    if parent.stat().st_mode & 0o077:
+                        raise RuntimeError('Attempt history key directory is not private')
                 if key_file.exists() or key_file.is_symlink():
                     key=_read_key(key_file)
                 else:
-                    key=secrets.token_bytes(32)
-                    _write_key(key_file,key)
+                    key=_write_key(key_file,secrets.token_bytes(32))
                     if self.count:
                         with self.connection:
                             self.connection.execute('DELETE FROM attempts')

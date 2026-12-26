@@ -6,9 +6,12 @@ import hashlib
 import tempfile
 import unittest
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
+from PySide6.QtCore import QThreadPool
+from PySide6.QtTest import QSignalSpy
 from PySide6.QtWidgets import QApplication
 
 from modules.desktop_shell.cross_system_download_presenter import (
@@ -17,9 +20,27 @@ from modules.desktop_shell.cross_system_download_presenter import (
 from modules.settings_pages.cross_system_download_page import CrossSystemDownloadPage
 
 APP = QApplication.instance() or QApplication([])
+PRESENTER = "modules.desktop_shell.cross_system_download_presenter"
+SHORTCUTS = "modules.platform_services.windows_shortcuts"
 
 
 class CrossSystemPageTests(unittest.TestCase):
+    def _page(self):
+        page = CrossSystemDownloadPage("windows")
+        self.addCleanup(page.deleteLater)
+        self.addCleanup(page.presenter.close)
+        return page
+
+    def _check_mint(self, page, directory, content=b"zip"):
+        release = SimpleNamespace(platform="linux-x64", variant="linux_mint", version="4.2.1",
+                                  url="https://updates.example/mint.zip", size=len(content),
+                                  sha256=hashlib.sha256(content).hexdigest(), published_at="", notes="")
+        with patch(PRESENTER + ".user_desktop_dir", return_value=Path(directory)):
+            page.presenter._checked("linux-mint", release)
+            self.assertTrue(QThreadPool.globalInstance().waitForDone(3000))
+            APP.processEvents()
+        return page.cards["linux-mint"]
+
     def test_each_local_platform_shows_only_the_other_two(self):
         expected = {
             "windows": {"linux-mint", "linux-debian"},
@@ -40,6 +61,10 @@ class CrossSystemPageTests(unittest.TestCase):
         APP.processEvents()
 
     def test_folder_button_requires_completed_download_and_follows_copy_link(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "package.zip"
+        path.touch()
         for current in ("windows", "linux-debian", "linux-mint"):
             page = CrossSystemDownloadPage(current)
             self.addCleanup(page.deleteLater)
@@ -50,7 +75,7 @@ class CrossSystemPageTests(unittest.TestCase):
                 with self.subTest(current=current, target=system):
                     item = page.presenter.items[system]
                     button = card.open_folder_button
-                    item.update(state="downloaded", downloaded_path="package.zip")
+                    item.update(state="downloaded", downloaded_path=str(path))
                     card.refresh()
                     APP.processEvents()
                     self.assertTrue(button.isVisible())
@@ -77,13 +102,170 @@ class CrossSystemPageTests(unittest.TestCase):
             path.touch()
             page.presenter.items["linux-mint"].update(state="downloaded", downloaded_path=str(path))
             card.refresh()
-            with patch("sys.platform", "win32"), patch("subprocess.Popen") as launch:
+            with patch("sys.platform", "win32"), patch(SHORTCUTS + ".select_file_in_explorer") as launch:
                 card.open_folder_button.click()
-                launch.assert_called_once_with(["explorer", "/select,", str(path)])
+                launch.assert_called_once_with(path)
             with patch("modules.platform_services.windows_shortcuts.open_folder_in_explorer") as open_folder, \
                     patch("sys.platform", "linux"):
                 card.open_folder_button.click()
-                open_folder.assert_called_once_with(path.parent)
+                open_folder.assert_called_once_with(path.parent, create=False, on_error=ANY)
+
+    def test_deleted_package_hides_button_and_click_does_not_recreate_directory(self):
+        page = self._page()
+        card = page.cards["linux-mint"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "sub" / "package.zip"
+            for click in (False, True):
+                path.parent.mkdir()
+                path.touch()
+                card._item().update(state="downloaded", downloaded_path=str(path))
+                card.refresh()
+                path.unlink()
+                path.parent.rmdir()
+                if click:
+                    with patch.object(card, "_folder_error") as error:
+                        card.open_folder_button.click()
+                        error.assert_called_once()
+                else:
+                    card.refresh()
+                self.assertTrue(card.open_folder_button.isHidden())
+                self.assertFalse(path.parent.exists())
+                self.assertNotEqual(card._item()["state"], "downloaded")
+
+    def test_file_removal_updates_card_without_manual_refresh(self):
+        page = self._page()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "linux-mint-LuXiaoGuan_v4.2.1.zip"
+            path.write_bytes(b"zip")
+            card = self._check_mint(page, directory)
+            self.assertFalse(card.open_folder_button.isHidden())
+            changed = QSignalSpy(card._watcher.fileChanged)
+            path.unlink()
+            self.assertTrue(changed.count() or changed.wait(3000))
+            self.assertTrue(card.open_folder_button.isHidden())
+            self.assertEqual(card._item()["state"], "ready")
+            self.assertTrue(card.download_button.isEnabled())
+
+    def test_folder_launch_errors_keep_valid_download_available(self):
+        card = self._page().cards["linux-mint"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "package.zip"
+            path.touch()
+            card._item().update(state="downloaded", downloaded_path=str(path))
+            card.refresh()
+            with patch.object(card, "_folder_error") as error, patch("sys.platform", "linux"), \
+                    patch(SHORTCUTS + ".open_folder_in_explorer") as launch:
+                for failure in (PermissionError(), OSError("no file manager"), RuntimeError()):
+                    launch.side_effect = failure
+                    card.open_folder_button.click()
+                    error.assert_called_once()
+                    error.reset_mock()
+                launch.side_effect = None
+                launch.return_value = False
+                card.open_folder_button.click()
+                error.assert_called_once()
+                error.reset_mock()
+                launch.call_args.kwargs["on_error"]("launch failed")
+                error.assert_called_once_with("launch failed")
+                self.assertFalse(card.open_folder_button.isHidden())
+
+    def test_restore_after_manual_check_only_for_verified_default_package(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "linux-mint-LuXiaoGuan_v4.2.1.zip"
+            for content, expected in ((b"zip", True), (b"bad", False), (b"shorter", False)):
+                path.write_bytes(content)
+                page = self._page()
+                card = self._check_mint(page, directory)
+                self.assertEqual(card._item()["state"], "downloaded" if expected else "ready")
+                self.assertEqual(card._item()["downloaded_path"], str(path) if expected else "")
+                self.assertEqual(card.open_folder_button.isHidden(), not expected)
+                page.presenter.close()
+
+    def test_long_path_keeps_all_actions_visible_after_resize(self):
+        page = self._page()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / ("测试 abc" * 16 + ".zip")
+            path.touch()
+            card = self._check_mint(page, directory)
+            card._item().update(state="downloaded", downloaded_path=str(path))
+            page.refresh()
+            page.show()
+            for width in (1120, 620, 1120):
+                page.resize(width, 650)
+                APP.processEvents()
+                self.assertFalse(page.grab().isNull())
+                self.assertIn(str(path), card.status_label.toolTip())
+                self.assertIn("…", card.status_label.text())
+                for button in (card.check_button, card.download_button, card.copy_link_button,
+                               card.open_folder_button):
+                    self.assertTrue(button.isVisible() and button.isEnabled())
+                    self.assertTrue(button.visibleRegion().contains(button.rect().center()))
+                    self.assertLess(button.mapTo(page, button.rect().topRight()).x(), width)
+            page.close()
+
+    def test_active_cancel_resets_after_stop_and_allows_another_download(self):
+        page = self._page()
+        with tempfile.TemporaryDirectory() as directory, patch.object(_PackageDownload, "start"), \
+                patch(PRESENTER + ".remove_partial_download") as remove:
+            card = self._check_mint(page, directory)
+            presenter = page.presenter
+            key = card.spec.key
+            destination = Path(directory) / "another.zip"
+            for paused in (False, True):
+                presenter.download(key, destination)
+                worker = presenter.workers[key]
+                presenter._progress(key, 1, 3)
+                if paused:
+                    card.pause_resume_button.click()
+                    card.pause_resume_button.click()
+                    self.assertTrue(worker.resume_requested)
+                card.cancel_icon_button.click()
+                self.assertTrue(worker.cancel_event.is_set())
+                self.assertTrue(card.pause_resume_button.isHidden() and card.cancel_icon_button.isHidden())
+                self.assertFalse(card.download_button.isEnabled())
+                worker.finishedPath.emit(key, "ERROR:cancelled")
+                worker.finished.emit()
+                APP.processEvents()
+                remove.assert_called_once_with("cross-system-linux-mint")
+                remove.reset_mock()
+                self.assertNotIn(key, presenter.workers)
+                self.assertEqual(card._item()["state"], "ready")
+                self.assertEqual(card._item()["download_completed"], 0)
+                self.assertTrue(card.download_button.isEnabled())
+                self.assertTrue(card.progress_bar.isHidden())
+
+    def test_cancel_running_thread_then_download_again(self):
+        page = self._page()
+        started = Event()
+
+        def transfer(_url, temp, **kwargs):
+            if not started.is_set():
+                started.set()
+                if not kwargs["cancel_event"].wait(3):
+                    raise TimeoutError("cancel not received")
+                raise InterruptedError()
+            Path(temp).write_bytes(b"zip")
+
+        with tempfile.TemporaryDirectory() as directory, patch(PRESENTER + ".package_routes", return_value=[]), \
+                patch(PRESENTER + ".download_release_asset", transfer), \
+                patch(PRESENTER + ".remove_partial_download") as remove:
+            card = self._check_mint(page, directory)
+            key = card.spec.key
+            destination = Path(directory) / "retry.zip"
+            page.presenter.download(key, destination)
+            worker = page.presenter.workers[key]
+            self.assertTrue(started.wait(3))
+            card.cancel_icon_button.click()
+            self.assertTrue(worker.wait(4000))
+            APP.processEvents()
+            remove.assert_called_once_with("cross-system-linux-mint")
+            self.assertTrue(card.download_button.isEnabled())
+            self.assertFalse(destination.exists())
+            page.presenter.download(key, destination)
+            self.assertTrue(page.presenter.workers[key].wait(4000))
+            APP.processEvents()
+            self.assertEqual(destination.read_bytes(), b"zip")
+            self.assertEqual(card._item()["state"], "downloaded")
 
     def test_manual_check_only_starts_selected_target(self):
         page = CrossSystemDownloadPage("windows")
